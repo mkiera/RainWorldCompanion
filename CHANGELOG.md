@@ -13,6 +13,8 @@ worded as things ended up. The pre-release sections stay for their tags.
 
 ## Unreleased
 
+## 1.4.3-beta.1 - 2026-12-06
+
 - The Meadow window closes by itself once the game it started to join a lobby
   has opened, so the live map is in view.
 
