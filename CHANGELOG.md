@@ -13,6 +13,9 @@ worded as things ended up. The pre-release sections stay for their tags.
 
 ## Unreleased
 
+- The Meadow window closes by itself once the game it started to join a lobby
+  has opened, so the live map is in view.
+
 ## 1.4.2 - 2026-11-09
 
 - The app refuses to close, and asks Windows not to sign out or shut down,
