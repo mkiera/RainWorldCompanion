@@ -286,6 +286,8 @@ public class MeadowPanelTests
         world.Answer = new MeadowLobbyList { Lobbies = new[] { Lobby(LobbyId, "Slug") } };
 
         MeadowViewModel view = world.Build();
+        int opened = 0;
+        view.JoinedGameOpened += (_, _) => opened++;
         await view.RefreshCommand.ExecuteAsync(null);
         await view.JoinCommand.ExecuteAsync(null);
 
@@ -299,8 +301,10 @@ public class MeadowPanelTests
         view.IsGameRunning = false;
         Assert.Equal("Joining \"Slug\"...", view.GameText);
 
+        Assert.Equal(0, opened);
         view.IsGameRunning = true;
         Assert.Contains("open in \"Slug\"", view.GameText);
+        Assert.Equal(1, opened);
         Assert.False(view.JoinCommand.CanExecute(null));
 
         view.IsGameRunning = false;
@@ -340,9 +344,12 @@ public class MeadowPanelTests
         await view.RefreshCommand.ExecuteAsync(null);
         view.TypedCode = LobbyId;
 
+        int opened = 0;
+        view.JoinedGameOpened += (_, _) => opened++;
         view.IsGameRunning = true;
 
         Assert.Equal("Rain World is open. Close it to join a lobby from here.", view.GameText);
+        Assert.Equal(0, opened);
         Assert.False(view.ShowJoin);
         Assert.False(view.JoinCommand.CanExecute(null));
         Assert.False(view.SyncAndJoinCommand.CanExecute(null));
