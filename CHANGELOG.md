@@ -17,8 +17,11 @@ worded as things ended up. The pre-release sections stay for their tags.
   is open, every new save in that slot is copied to its other file, with a
   backup first, so local and online play continue from the same place. When
   you turn it on and the two files differ, you pick which one to keep. With
-  Companion Game Hook 1.0.15, the copy also happens the moment you join or
+  Companion Game Hook 1.0.16, the copy also happens the moment you join or
   leave a lobby, before the game loads the save.
+- Companion Game Hook 1.0.16 opens RainWorld Companion, minimized, when Rain
+  World starts, so Recent saves and Autosync work without opening it first.
+  The switch beside the Game Hook indicator turns this off.
 - On the Alpha channel, a build you chose Install when ready for installs as
   soon as it finishes, without asking again.
 

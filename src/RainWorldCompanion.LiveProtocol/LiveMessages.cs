@@ -26,6 +26,10 @@ public static partial class ProtocolInfo
     public const int MaximumMeadowAvatarIdLength = 64;
     public const int MaximumMeadowLabelLength = 64;
     public const int MaximumMeadowConnectionStateLength = 32;
+    public const string AutostartFileName = "autostart.json";
+    public const string StartedByGameFileName = "started-by-game";
+    public const string CompanionExeName = "RainWorldCompanion.exe";
+    public const string SingleInstanceMutexName = @"Local\RainWorldCompanion.SingleInstance";
     public static string DiscoveryDirectory => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RainWorldCompanion", "live");
 }
 
@@ -37,6 +41,12 @@ public sealed class LiveDiscovery
     public int LogPort { get; set; }
     public string LogToken { get; set; } = "";
     public int LogProtocolVersion { get; set; } = ProtocolInfo.LogStreamingVersion;
+}
+
+public sealed class LiveAutostart
+{
+    public bool Enabled { get; set; }
+    public string ExePath { get; set; } = "";
 }
 
 public sealed class LiveSnapshot

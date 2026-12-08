@@ -262,6 +262,39 @@ public sealed partial class MainViewModel
         catch (Exception) { }
     }
 
+    [ObservableProperty]
+    private bool startWithGame = true;
+
+    private bool _adoptingStartWithGame;
+
+    private void AdoptStartWithGame()
+    {
+        _adoptingStartWithGame = true;
+        StartWithGame = _settings.StartWithGame;
+        _adoptingStartWithGame = false;
+        WriteGameAutostart();
+    }
+
+    partial void OnStartWithGameChanged(bool value)
+    {
+        if (_adoptingStartWithGame) return;
+        PersistSetting(settings => settings.StartWithGame = value);
+        WriteGameAutostart();
+    }
+
+    // Written on every start as well, so the path follows a copy that moved.
+    private void WriteGameAutostart()
+    {
+        try
+        {
+            GameAutostart.Write(ProtocolInfo.DiscoveryDirectory, StartWithGame, Environment.ProcessPath);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            Live.OperationText = "The start with Rain World setting could not be saved: " + error.Message;
+        }
+    }
+
     private void OnLiveMapPreferenceChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(LiveMapViewModel.SpoilerMode))

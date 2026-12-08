@@ -580,6 +580,7 @@ public sealed partial class MainViewModel : ObservableObject, IBusyGuard
         AdoptTheme();
         Live.MapView.SpoilerMode = _settings.LiveMapSpoilerMode;
         Live.MapView.PropertyChanged += OnLiveMapPreferenceChanged;
+        AdoptStartWithGame();
 
         await FillInMissingPathsAsync();
         await ApplySettingsAsync();

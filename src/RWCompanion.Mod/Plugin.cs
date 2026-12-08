@@ -77,6 +77,7 @@ public sealed class Plugin : BaseUnityPlugin
                 _logBridge.PublishLobby(new());
                 return;
             }
+            CompanionAutostart.TryStart(message => Logger.LogInfo(message));
             try
             {
                 UpdateLogStreaming();
