@@ -24,9 +24,13 @@
 
         <Border Style="{StaticResource Card}" Padding="10,8">
             <StackPanel>
-                <RadioButton Content="{Binding KeepOnlineText}" GroupName="Keep"
+                <!-- A TextBlock, because a string as Content turns the underscore in online_sav into an access key. -->
+                <RadioButton GroupName="Keep"
+                             AutomationProperties.Name="{Binding KeepOnlineText}"
                              IsChecked="{Binding KeepOnline, Mode=TwoWay}"
-                             IsEnabled="{Binding CanKeepOnline}" />
+                             IsEnabled="{Binding CanKeepOnline}">
+                    <TextBlock Text="{Binding KeepOnlineText}" />
+                </RadioButton>
                 <TextBlock Text="{Binding OnlineHoldsText}" Style="{StaticResource Text.Body}"
                            TextWrapping="Wrap" Margin="24,4,0,0" />
                 <TextBlock Text="{Binding OnlineSavedText}" Style="{StaticResource Text.Muted}"
@@ -36,9 +40,12 @@
 
         <Border Style="{StaticResource Card}" Padding="10,8" Margin="0,8,0,0">
             <StackPanel>
-                <RadioButton Content="{Binding KeepLocalText}" GroupName="Keep"
+                <RadioButton GroupName="Keep"
+                             AutomationProperties.Name="{Binding KeepLocalText}"
                              IsChecked="{Binding KeepLocal, Mode=TwoWay}"
-                             IsEnabled="{Binding CanKeepLocal}" />
+                             IsEnabled="{Binding CanKeepLocal}">
+                    <TextBlock Text="{Binding KeepLocalText}" />
+                </RadioButton>
                 <TextBlock Text="{Binding LocalHoldsText}" Style="{StaticResource Text.Body}"
                            TextWrapping="Wrap" Margin="24,4,0,0" />
                 <TextBlock Text="{Binding LocalSavedText}" Style="{StaticResource Text.Muted}"
