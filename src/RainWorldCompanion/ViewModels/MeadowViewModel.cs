@@ -479,6 +479,7 @@ public sealed partial class MeadowViewModel : ObservableObject
         {
             _phase = JoinPhase.Playing;
             RaiseGameText();
+            JoinedGameOpened?.Invoke(this, EventArgs.Empty);
         }
         else if (!value && _phase == JoinPhase.Playing)
         {
@@ -644,6 +645,9 @@ public sealed partial class MeadowViewModel : ObservableObject
         JoinTypedCommand.NotifyCanExecuteChanged();
         TurnOnCommand.NotifyCanExecuteChanged();
     }
+
+    // The game this window started is open, so the main window has switched to the live map.
+    public event EventHandler? JoinedGameOpened;
 
     internal Task? Waiting { get; private set; }
 
