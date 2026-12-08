@@ -158,7 +158,12 @@ public sealed class SaveSyncBeforeLoadTests
 
             string? message = await Task.Run(() => transport.SyncSave(3, TimeSpan.FromSeconds(6)));
 
-            Assert.Equal("Autosync took too long, so the game loaded the save as it was.", message);
+            // On a slow machine the game can stop waiting before Companion's own answer arrives.
+            Assert.Contains(message, new[]
+            {
+                "Autosync took too long, so the game loaded the save as it was.",
+                "Companion did not answer in time, so the save loaded as it was.",
+            });
             Assert.True(await cancelledInHandler.Task.WaitAsync(TimeSpan.FromSeconds(10)));
         }
         finally

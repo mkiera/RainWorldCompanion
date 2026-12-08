@@ -106,7 +106,7 @@ public sealed class LiveConnectionServer : IDisposable
     public Func<int, CancellationToken, LiveSaveSyncResult>? SaveSyncHandler { get; set; }
 
     // The Game Hook waits up to 6 seconds for the reply.
-    private static readonly TimeSpan SaveSyncBudget = TimeSpan.FromSeconds(4);
+    private static readonly TimeSpan SaveSyncBudget = TimeSpan.FromSeconds(3);
     public LiveConnectionStatus Status { get; private set; } = LiveConnectionStatus.Waiting;
     public event Action? Changed;
 

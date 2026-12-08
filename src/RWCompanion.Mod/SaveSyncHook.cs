@@ -6,7 +6,7 @@ namespace RWCompanion.Mod;
 // Rain Meadow reloads the save through PlayerProgression.LoadProgression on lobby join and leave.
 internal static class SaveSyncHook
 {
-    // Longer than Companion's own 4 second budget, so its answer arrives first.
+    // 3 seconds longer than Companion's own budget, so its answer arrives first.
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(6);
 
     private static LiveTransport? _transport;
