@@ -4,6 +4,10 @@ using System.Globalization;
 using System.Windows;
 
 using RainWorldCompanion.Core.Backups;
+using RainWorldCompanion.Core.Saves;
+using RainWorldCompanion.Core.Saves.Models;
+using RainWorldCompanion.Services;
+using RainWorldCompanion.ViewModels;
 
 namespace RainWorldCompanion.Views;
 
@@ -12,10 +16,13 @@ public partial class AutoSyncStartDialog : Window, INotifyPropertyChanged
     private readonly SlotAutoSyncStart _plan;
     private SlotAutoSync.SyncDirection _keep;
 
-    public AutoSyncStartDialog(SlotAutoSyncStart plan)
+    public AutoSyncStartDialog(SlotAutoSyncStart plan, ISlugcatIconProvider icons)
     {
         _plan = plan;
         _keep = plan.Suggested;
+        LocalSide = new AutoSyncSide("LOCAL", plan.Local, icons);
+        OnlineSide = new AutoSyncSide("ONLINE", plan.Online, icons);
+        ApplyKeep();
 
         InitializeComponent();
         DataContext = this;
@@ -28,13 +35,13 @@ public partial class AutoSyncStartDialog : Window, INotifyPropertyChanged
 
     public SlotAutoSync.SyncDirection ChosenDirection => _keep;
 
-    private SlotSide Local => _plan.Local;
+    public AutoSyncSide LocalSide { get; }
 
-    private SlotSide Online => _plan.Online;
+    public AutoSyncSide OnlineSide { get; }
 
-    private SlotSide Kept => _keep == SlotAutoSync.SyncDirection.LocalToOnline ? Local : Online;
+    private SlotSide Kept => _keep == SlotAutoSync.SyncDirection.LocalToOnline ? _plan.Local : _plan.Online;
 
-    private SlotSide Replaced => _keep == SlotAutoSync.SyncDirection.LocalToOnline ? Online : Local;
+    private SlotSide Replaced => _keep == SlotAutoSync.SyncDirection.LocalToOnline ? _plan.Online : _plan.Local;
 
     // Two way, because a screen reader selecting a radio button sets its checked state and raises no click.
     public bool KeepOnline
@@ -53,30 +60,20 @@ public partial class AutoSyncStartDialog : Window, INotifyPropertyChanged
 
     public bool CanKeepLocal => _plan.CanKeepLocal;
 
+    public bool CanSwap => _plan.CanKeepLocal && _plan.CanKeepOnline;
+
     public string HeadlineText =>
         "Which save does slot " + _plan.Slot.ToString(CultureInfo.InvariantCulture) + " keep?";
 
-    public string IntroText =>
-        Local.FileName + " and " + Online.FileName + " are different. The one you keep is copied over the other. "
-        + "After that, each new save in either file is copied to the other.";
+    public string KeepOnlineText => "Online play  (" + _plan.Online.FileName + ")";
 
-    public string KeepOnlineText => "Online play  (" + Online.FileName + ")";
-
-    public string KeepLocalText => "Local play  (" + Local.FileName + ")";
-
-    public string OnlineHoldsText => Holds(Online);
-
-    public string LocalHoldsText => Holds(Local);
-
-    public string OnlineSavedText => Saved(Online);
-
-    public string LocalSavedText => Saved(Local);
+    public string KeepLocalText => "Local play  (" + _plan.Local.FileName + ")";
 
     public string EffectText => Replaced.Exists
         ? Kept.FileName + " replaces " + Replaced.FileName + "."
         : Kept.FileName + " is copied to " + Replaced.FileName + ", which does not exist yet.";
 
-    public bool LosesCampaigns => CampaignNames(Replaced).Count > 0;
+    public bool LosesCampaigns => AutoSyncSide.CampaignsOf(Replaced).Count > 0;
 
     public string LostText
     {
@@ -87,53 +84,19 @@ public partial class AutoSyncStartDialog : Window, INotifyPropertyChanged
                 return "Nothing is replaced.";
             }
 
-            IReadOnlyList<string> lost = CampaignNames(Replaced);
+            IReadOnlyList<CampaignSummary> lost = AutoSyncSide.CampaignsOf(Replaced);
             return lost.Count switch
             {
                 0 => Replaced.FileName + " holds no campaign, so no campaign is replaced.",
-                1 => "The " + lost[0] + " campaign in " + Replaced.FileName + " is replaced.",
+                1 => "The " + lost[0].DisplayName + " campaign in " + Replaced.FileName + " is replaced.",
                 _ => "The " + lost.Count.ToString(CultureInfo.InvariantCulture) + " campaigns in " + Replaced.FileName
-                     + " are replaced: " + string.Join(", ", lost) + ".",
+                     + " are replaced.",
             };
         }
     }
 
     public string SafetyText =>
-        "The save folder is copied before " + Replaced.FileName + " is written, and the copy is listed under Backups. "
-        + "Restoring it puts both files back as they are now.";
-
-    private static IReadOnlyList<string> CampaignNames(SlotSide side) =>
-        side.Exists && side.Metadata is { ParseError: null } metadata
-            ? metadata.Campaigns.Select(campaign => campaign.DisplayName).ToList()
-            : Array.Empty<string>();
-
-    private static string Holds(SlotSide side)
-    {
-        if (!side.Exists)
-        {
-            return "No file yet";
-        }
-
-        if (side.Metadata is not { } metadata)
-        {
-            return "";
-        }
-
-        if (metadata.ParseError is { } error)
-        {
-            return "Could not be read: " + error;
-        }
-
-        return metadata.Campaigns.Count == 0
-            ? "No campaigns"
-            : string.Join(", ", metadata.Campaigns.Select(campaign => campaign.CycleNum is { } cycle
-                ? campaign.DisplayName + " cycle " + cycle.ToString(CultureInfo.InvariantCulture)
-                : campaign.DisplayName));
-    }
-
-    private static string Saved(SlotSide side) => side is { Exists: true, LastWriteUtc: { } written }
-        ? "Last saved " + written.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
-        : "";
+        "The save folder is copied before " + Replaced.FileName + " is written, and the copy is listed under Backups.";
 
     private void Choose(bool selected, SlotAutoSync.SyncDirection keep)
     {
@@ -143,6 +106,7 @@ public partial class AutoSyncStartDialog : Window, INotifyPropertyChanged
         }
 
         _keep = keep;
+        ApplyKeep();
         foreach (string name in new[]
                  {
                      nameof(KeepOnline), nameof(KeepLocal), nameof(EffectText), nameof(LostText),
@@ -153,5 +117,97 @@ public partial class AutoSyncStartDialog : Window, INotifyPropertyChanged
         }
     }
 
+    private void ApplyKeep()
+    {
+        LocalSide.SetKept(_keep == SlotAutoSync.SyncDirection.LocalToOnline);
+        OnlineSide.SetKept(_keep == SlotAutoSync.SyncDirection.OnlineToLocal);
+    }
+
+    private void OnSwap(object sender, RoutedEventArgs e)
+    {
+        if (CanSwap)
+        {
+            Choose(true, KeepLocal ? SlotAutoSync.SyncDirection.OnlineToLocal : SlotAutoSync.SyncDirection.LocalToOnline);
+        }
+    }
+
     private void OnTurnOn(object sender, RoutedEventArgs e) => DialogResult = true;
+}
+
+/// <summary>One file as the dialog draws it: what it holds, and whether it is kept or replaced.</summary>
+public sealed class AutoSyncSide : INotifyPropertyChanged
+{
+    private const int MaxPortraits = 6;
+    private const int MaxNames = 3;
+
+    private readonly SlotSide _side;
+    private bool _isKept;
+
+    public AutoSyncSide(string kindText, SlotSide side, ISlugcatIconProvider icons)
+    {
+        _side = side;
+        KindText = kindText;
+
+        IReadOnlyList<CampaignSummary> campaigns = CampaignsOf(side);
+        Portraits = campaigns
+            .Take(MaxPortraits)
+            .Select(campaign => new PortraitViewModel(SlugcatCatalog.ForId(campaign.SlugcatId), icons.GetIcon(campaign.SlugcatId)))
+            .ToList();
+        MoreText = campaigns.Count > MaxPortraits
+            ? "+" + (campaigns.Count - MaxPortraits).ToString(CultureInfo.InvariantCulture)
+            : "";
+
+        string names = string.Join(", ", campaigns.Take(MaxNames).Select(campaign => campaign.CycleNum is { } cycle
+            ? campaign.DisplayName + " cycle " + cycle.ToString(CultureInfo.InvariantCulture)
+            : campaign.DisplayName));
+        NamesText = campaigns.Count > MaxNames
+            ? names + " and " + (campaigns.Count - MaxNames).ToString(CultureInfo.InvariantCulture) + " more"
+            : names;
+
+        EmptyText = !side.Exists ? "no file yet"
+            : side.Metadata is { ParseError: { } error } ? "could not be read: " + error
+            : campaigns.Count == 0 ? "no campaigns"
+            : "";
+        SavedText = side is { Exists: true, LastWriteUtc: { } written }
+            ? "Last saved " + written.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
+            : "";
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public string KindText { get; }
+
+    public string FileName => _side.FileName;
+
+    public IReadOnlyList<PortraitViewModel> Portraits { get; }
+
+    public string MoreText { get; }
+
+    public string EmptyText { get; }
+
+    public string NamesText { get; }
+
+    public bool HasCampaigns => NamesText.Length > 0;
+
+    public string SavedText { get; }
+
+    public bool IsKept => _isKept;
+
+    public bool LosesCampaigns => !_isKept && HasCampaigns;
+
+    public string TagText => _isKept ? "KEEP" : _side.Exists ? "REPLACED" : "CREATED";
+
+    public static IReadOnlyList<CampaignSummary> CampaignsOf(SlotSide side) =>
+        side.Exists && side.Metadata is { ParseError: null } metadata
+            ? metadata.Campaigns
+            : Array.Empty<CampaignSummary>();
+
+    public void SetKept(bool kept)
+    {
+        _isKept = kept;
+        foreach (string name in new[] { nameof(IsKept), nameof(LosesCampaigns), nameof(TagText) })
+        {
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+        }
+    }
 }

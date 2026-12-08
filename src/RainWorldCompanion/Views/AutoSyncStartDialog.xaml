@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Turn on Autosync"
-        Width="600"
+        Width="720"
         SizeToContent="Height"
         ResizeMode="NoResize"
         ShowInTaskbar="False"
@@ -13,76 +13,209 @@
         FontFamily="Segoe UI"
         FontSize="13">
 
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="Vis" />
+
+        <DataTemplate x:Key="SidePortrait">
+            <Border Width="32" Height="32" Margin="0,0,5,0" CornerRadius="5"
+                    BorderBrush="{Binding Accent}" BorderThickness="1" SnapsToDevicePixels="True"
+                    ToolTip="{Binding ToolTipText}">
+                <Grid>
+                    <Border CornerRadius="4" Background="{Binding Accent}" Opacity="0.18" />
+                    <Image Source="{Binding Image}" Width="28" Height="28"
+                           RenderOptions.BitmapScalingMode="NearestNeighbor" />
+                </Grid>
+            </Border>
+        </DataTemplate>
+
+        <!-- What one file holds. The side that is kept reads at full strength, and the other one is
+             dimmed with its campaigns struck through. -->
+        <DataTemplate x:Key="SideContent">
+            <StackPanel>
+                <DockPanel>
+                    <Border x:Name="Tag" DockPanel.Dock="Right" CornerRadius="3" Padding="7,2"
+                            VerticalAlignment="Center"
+                            Background="{DynamicResource Brush.PanelAlt}"
+                            BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1">
+                        <TextBlock x:Name="TagText" Text="{Binding TagText}" FontSize="10.5" FontWeight="Bold"
+                                   Foreground="{DynamicResource Brush.TextMuted}" />
+                    </Border>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding KindText}" FontSize="11" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding FileName}" Style="{StaticResource Text.Muted}" Margin="8,0,0,0" />
+                    </StackPanel>
+                </DockPanel>
+
+                <StackPanel x:Name="Portraits" Orientation="Horizontal" Margin="0,8,0,0" MinHeight="32">
+                    <ItemsControl ItemsSource="{Binding Portraits}" ItemTemplate="{StaticResource SidePortrait}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Orientation="Horizontal" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                    <TextBlock Text="{Binding MoreText}" Style="{StaticResource Text.Muted}"
+                               VerticalAlignment="Center" Margin="2,0,0,0" />
+                    <TextBlock Text="{Binding EmptyText}" Style="{StaticResource Text.Muted}" FontStyle="Italic"
+                               VerticalAlignment="Center" />
+                </StackPanel>
+
+                <TextBlock x:Name="Names" Text="{Binding NamesText}" TextWrapping="Wrap" Margin="0,7,0,0"
+                           Visibility="{Binding HasCampaigns, Converter={StaticResource Vis}}" />
+                <TextBlock Text="{Binding SavedText}" Style="{StaticResource Text.Muted}" Margin="0,5,0,0" />
+            </StackPanel>
+
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsKept}" Value="True">
+                    <Setter TargetName="Tag" Property="Background" Value="{DynamicResource Brush.Accent}" />
+                    <Setter TargetName="Tag" Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+                    <Setter TargetName="TagText" Property="Foreground" Value="{DynamicResource Brush.AccentText}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsKept}" Value="False">
+                    <Setter TargetName="Portraits" Property="Opacity" Value="0.4" />
+                    <Setter TargetName="Names" Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding LosesCampaigns}" Value="True">
+                    <Setter TargetName="Tag" Property="Background" Value="{DynamicResource Brush.WarnSoft}" />
+                    <Setter TargetName="Tag" Property="BorderBrush" Value="{DynamicResource Brush.Warn}" />
+                    <Setter TargetName="TagText" Property="Foreground" Value="{DynamicResource Brush.Warn}" />
+                    <Setter TargetName="Names" Property="TextDecorations" Value="Strikethrough" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <!-- A radio button drawn as a card. It stays a radio button, so the keyboard and a screen
+             reader pick a side the usual way. -->
+        <Style x:Key="SideCard" TargetType="RadioButton">
+            <Setter Property="GroupName" Value="Keep" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+            <Setter Property="ContentTemplate" Value="{StaticResource SideContent}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Grid>
+                            <Rectangle x:Name="Frame" RadiusX="6" RadiusY="6" SnapsToDevicePixels="True"
+                                       Fill="{DynamicResource Brush.Panel}"
+                                       Stroke="{DynamicResource Brush.BorderStrong}"
+                                       StrokeThickness="1" />
+                            <ContentPresenter Margin="13,11" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Frame" Property="Fill" Value="{DynamicResource Brush.Selection}" />
+                                <Setter TargetName="Frame" Property="Stroke" Value="{DynamicResource Brush.Accent}" />
+                                <Setter TargetName="Frame" Property="StrokeThickness" Value="2" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="False">
+                                <Setter TargetName="Frame" Property="StrokeDashArray" Value="4 3" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Cursor" Value="Arrow" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SwapButton" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="Transparent">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
     <StackPanel Margin="20">
         <TextBlock Text="{Binding HeadlineText}" Style="{StaticResource Text.Title}" TextWrapping="Wrap" />
-        <TextBlock Text="{Binding IntroText}"
+        <TextBlock Text="The one you keep is copied over the other. After that, each new save in either file is copied to the other."
                    Style="{StaticResource Text.Muted}"
                    TextWrapping="Wrap"
                    Margin="0,4,0,16" />
 
-        <TextBlock Text="KEEP" Style="{StaticResource Text.SectionLabel}" Margin="0,0,0,6" />
+        <!-- Local on the left and online on the right, as the main window draws a slot. -->
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="96" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
 
-        <Border Style="{StaticResource Card}" Padding="10,8">
-            <StackPanel>
-                <!-- A TextBlock, because a string as Content turns the underscore in online_sav into an access key. -->
-                <RadioButton GroupName="Keep"
-                             AutomationProperties.Name="{Binding KeepOnlineText}"
-                             IsChecked="{Binding KeepOnline, Mode=TwoWay}"
-                             IsEnabled="{Binding CanKeepOnline}">
-                    <TextBlock Text="{Binding KeepOnlineText}" />
-                </RadioButton>
-                <TextBlock Text="{Binding OnlineHoldsText}" Style="{StaticResource Text.Body}"
-                           TextWrapping="Wrap" Margin="24,4,0,0" />
-                <TextBlock Text="{Binding OnlineSavedText}" Style="{StaticResource Text.Muted}"
-                           TextWrapping="Wrap" Margin="24,2,0,0" />
-            </StackPanel>
-        </Border>
+            <RadioButton Grid.Column="0" Style="{StaticResource SideCard}"
+                         Content="{Binding LocalSide}"
+                         AutomationProperties.Name="{Binding KeepLocalText}"
+                         IsChecked="{Binding KeepLocal, Mode=TwoWay}"
+                         IsEnabled="{Binding CanKeepLocal}" />
 
-        <Border Style="{StaticResource Card}" Padding="10,8" Margin="0,8,0,0">
-            <StackPanel>
-                <RadioButton GroupName="Keep"
-                             AutomationProperties.Name="{Binding KeepLocalText}"
-                             IsChecked="{Binding KeepLocal, Mode=TwoWay}"
-                             IsEnabled="{Binding CanKeepLocal}">
-                    <TextBlock Text="{Binding KeepLocalText}" />
-                </RadioButton>
-                <TextBlock Text="{Binding LocalHoldsText}" Style="{StaticResource Text.Body}"
-                           TextWrapping="Wrap" Margin="24,4,0,0" />
-                <TextBlock Text="{Binding LocalSavedText}" Style="{StaticResource Text.Muted}"
-                           TextWrapping="Wrap" Margin="24,2,0,0" />
-            </StackPanel>
-        </Border>
+            <Button Grid.Column="1" Style="{StaticResource SwapButton}" Click="OnSwap"
+                    IsEnabled="{Binding CanSwap}"
+                    AutomationProperties.Name="Swap which save is kept"
+                    ToolTip="Swap which save is kept">
+                <StackPanel>
+                    <TextBlock Text="copied over" Style="{StaticResource Text.Muted}" FontSize="11"
+                               HorizontalAlignment="Center" />
+                    <Path x:Name="Arrow" Data="M4,17 H50 M40,6 L54,17 L40,28" Width="58" Height="34" Margin="0,3,0,5"
+                          Stroke="{DynamicResource Brush.Accent}" StrokeThickness="4"
+                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                          HorizontalAlignment="Center" RenderTransformOrigin="0.5,0.5">
+                        <Path.Style>
+                            <Style TargetType="Path">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding KeepOnline}" Value="True">
+                                        <Setter Property="RenderTransform">
+                                            <Setter.Value>
+                                                <ScaleTransform ScaleX="-1" />
+                                            </Setter.Value>
+                                        </Setter>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Path.Style>
+                    </Path>
+                    <Border CornerRadius="9" Padding="9,1,9,2" HorizontalAlignment="Center"
+                            BorderBrush="{DynamicResource Brush.BorderStrong}" BorderThickness="1"
+                            Visibility="{Binding CanSwap, Converter={StaticResource Vis}}">
+                        <TextBlock Text="&#x21C6; swap" FontSize="11" Foreground="{DynamicResource Brush.Accent}" />
+                    </Border>
+                </StackPanel>
+            </Button>
 
-        <TextBlock Text="WHAT HAPPENS" Style="{StaticResource Text.SectionLabel}" Margin="0,16,0,6" />
-        <Border Style="{StaticResource Card}" Padding="10,8">
-            <StackPanel>
-                <TextBlock Text="{Binding EffectText}" Style="{StaticResource Text.Value}" TextWrapping="Wrap" />
-                <TextBlock Text="{Binding LostText}" TextWrapping="Wrap" Margin="0,5,0,0">
-                    <TextBlock.Style>
-                        <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Muted}">
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding LosesCampaigns}" Value="True">
-                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Warn}" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </TextBlock.Style>
-                </TextBlock>
-            </StackPanel>
-        </Border>
+            <RadioButton Grid.Column="2" Style="{StaticResource SideCard}"
+                         Content="{Binding OnlineSide}"
+                         AutomationProperties.Name="{Binding KeepOnlineText}"
+                         IsChecked="{Binding KeepOnline, Mode=TwoWay}"
+                         IsEnabled="{Binding CanKeepOnline}" />
+        </Grid>
 
-        <Border Style="{StaticResource Card}" Margin="0,12,0,0" Padding="10,8"
+        <TextBlock Text="{Binding EffectText}" Style="{StaticResource Text.Value}" TextWrapping="Wrap" Margin="0,14,0,0" />
+        <TextBlock Text="{Binding LostText}" TextWrapping="Wrap" Margin="0,4,0,0">
+            <TextBlock.Style>
+                <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Muted}">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding LosesCampaigns}" Value="True">
+                            <Setter Property="Foreground" Value="{DynamicResource Brush.Warn}" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </TextBlock.Style>
+        </TextBlock>
+
+        <Border Style="{StaticResource Card}" Margin="0,14,0,0" Padding="10,8"
                 Background="{DynamicResource Brush.PanelAlt}">
-            <StackPanel>
-                <TextBlock Text="A backup is taken first" Style="{StaticResource Text.Value}" />
-                <TextBlock Text="{Binding SafetyText}"
-                           Style="{StaticResource Text.Muted}"
-                           TextWrapping="Wrap"
-                           Margin="0,3,0,0" />
-            </StackPanel>
+            <TextBlock Style="{StaticResource Text.Muted}" TextWrapping="Wrap">
+                <Run Text="A backup is taken first." FontWeight="SemiBold" Foreground="{DynamicResource Brush.Text}" />
+                <Run Text="{Binding SafetyText, Mode=OneWay}" />
+            </TextBlock>
         </Border>
 
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
             <Button Content="Turn on Autosync" Style="{StaticResource Button.Accent}" Margin="0,0,8,0"
                     Click="OnTurnOn" />
             <Button x:Name="CancelButton" Content="Cancel" IsCancel="True" />

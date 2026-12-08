@@ -4,7 +4,8 @@ Import-Module $env:RWC_UI_MODULE
 # Turning Autosync on asks which file to keep when the two differ, copies that one over the other
 # with a backup first, and from then on refuses a copy that would drop a campaign.
 
-$p = Initialize-RwcProfile
+# Dark, so the dialog is checked in both themes: the last step switches to light.
+$p = Initialize-RwcProfile -Settings @{ theme = 'dark' }
 $fixtures = Join-Path $PSScriptRoot '..\..\RainWorldCompanion.Core.Tests\Fixtures'
 $local = Join-Path $p.Saves 'sav'
 $online = Join-Path $p.Saves 'online_sav'
@@ -88,7 +89,8 @@ Save-RwcScreenshot -Name 'autosync-on-slot2' | Out-Null
 Switch-RwcElement (Get-Switch 1)
 $dialog = Find-RwcWindow -Title 'Turn on Autosync' -TimeoutSeconds 20
 Assert-Rwc (Test-Selected $dialog 'Local play  (sav)') 'slot 1 suggests the local file'
-Find-RwcElement -Name 'Online play  (online_sav)' -ControlType RadioButton -Scope $dialog | Select-RwcElement
+Find-RwcElement -Name 'Swap which save is kept' -ControlType Button -Scope $dialog | Invoke-RwcElement
+Assert-Rwc (Test-Selected $dialog 'Online play  (online_sav)') 'the swap button picks the other side'
 Get-RwcTree -Scope $dialog -Name 'start-dialog-slot1-tree' | Out-Null
 $texts = Get-RwcText $dialog
 Save-RwcScreenshot -Name 'autosync-start-slot1-other-way' -Window 'Turn on Autosync' | Out-Null
@@ -121,4 +123,26 @@ Stop-Rwc
 Start-Rwc | Out-Null
 Assert-Rwc ((Get-SwitchState 1) -eq 'On') 'autosync is still on for slot 1 after a restart'
 Assert-Rwc ((Get-SwitchState 2) -eq 'On') 'autosync is still on for slot 2 after a restart'
+Stop-Rwc
+
+# Light theme, and a slot whose online file does not exist yet: only the local file can be kept.
+$settingsPath = Join-Path $p.AppData 'settings.json'
+$settings = Get-Content $settingsPath -Raw | ConvertFrom-Json
+$settings.theme = 'light'
+$settings | ConvertTo-Json | Set-Content -Encoding utf8 $settingsPath
+Copy-Item (Join-Path $fixtures 'sav2.bin') (Join-Path $p.Saves 'sav3') -Force
+Start-Rwc | Out-Null
+$switch = Get-Switch 3
+Show-Element $switch
+Switch-RwcElement $switch
+$dialog = Find-RwcWindow -Title 'Turn on Autosync' -TimeoutSeconds 20
+Get-RwcTree -Scope $dialog -Name 'start-dialog-slot3-tree' | Out-Null
+$texts = Get-RwcText $dialog
+Save-RwcScreenshot -Name 'autosync-start-slot3-light' -Window 'Turn on Autosync' | Out-Null
+Assert-Rwc (Test-Selected $dialog 'Local play  (sav3)') 'the only file that exists is the one kept'
+Assert-Rwc (-not (Find-RwcElement -Name 'Online play  (online_sav3)' -ControlType RadioButton -Scope $dialog).Current.IsEnabled) 'a file that does not exist cannot be kept'
+Assert-Rwc (@($texts | Where-Object { $_ -eq 'sav3 is copied to online_sav3, which does not exist yet.' }).Count -eq 1) 'the dialog says the online file is created'
+Find-RwcElement -Name 'Cancel' -ControlType Button -Scope $dialog | Invoke-RwcElement
+Start-Sleep -Seconds 2
+Assert-Rwc (-not (Test-Path (Join-Path $p.Saves 'online_sav3'))) 'cancel creates no file'
 Stop-Rwc

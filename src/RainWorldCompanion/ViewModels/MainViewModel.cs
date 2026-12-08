@@ -4636,7 +4636,7 @@ public sealed partial class MainViewModel : ObservableObject, IBusyGuard
             SlotAutoSync.SyncDirection keep = plan.Suggested;
             if (plan.NeedsChoice)
             {
-                var dialog = new AutoSyncStartDialog(plan);
+                var dialog = new AutoSyncStartDialog(plan, _icons);
                 if (ShowDialog(dialog) != true)
                 {
                     return;
