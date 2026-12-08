@@ -169,25 +169,60 @@ public sealed class SaveSyncBeforeLoadTests
         }
     }
 
+    [Fact]
+    public async Task A_connection_lost_during_the_sync_lets_the_game_load_at_once()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "rw-live-" + Guid.NewGuid().ToString("N"));
+        LiveConnectionServer? server = null;
+        server = new LiveConnectionServer(directory)
+        {
+            AutoSyncSlots = () => [3],
+            SaveSyncHandler = (_, _) =>
+            {
+                server!.Dispose();
+                return new LiveSaveSyncResult { Message = "unreachable" };
+            },
+        };
+        server.Start();
+        var transport = new LiveTransport(directory);
+        try
+        {
+            transport.Start();
+            await PublishUntilConnected(transport, server);
+
+            var timer = global::System.Diagnostics.Stopwatch.StartNew();
+            string? message = await Task.Run(() => transport.SyncSave(3, TimeSpan.FromSeconds(30)));
+
+            Assert.Equal("The connection to Companion stopped, so the save loaded as it was.", message);
+            Assert.True(timer.Elapsed < TimeSpan.FromSeconds(10), timer.Elapsed.ToString());
+        }
+        finally
+        {
+            transport.Stop();
+            server.Dispose();
+            if (Directory.Exists(directory)) Directory.Delete(directory, true);
+        }
+    }
+
+    // Publishes as the game does, so the server's 3 second heartbeat never drops the connection
+    // while a slow test machine runs other tests.
     private static async Task PublishUntilConnected(LiveTransport transport, LiveConnectionServer server)
     {
         var deadline = DateTime.UtcNow.AddSeconds(20);
-        while (DateTime.UtcNow < deadline)
+        while (server.Status != LiveConnectionStatus.Connected && DateTime.UtcNow < deadline)
         {
             transport.Publish(new LiveSnapshot { SessionId = "session", CommandVersion = 1 });
             await Task.Delay(100);
-
-            // The first reply carries the autosync slots, which SyncSave needs.
-            if (server.Status == LiveConnectionStatus.Connected)
-            {
-                await Task.Delay(400);
-                transport.Publish(new LiveSnapshot { SessionId = "session", CommandVersion = 1 });
-                await Task.Delay(400);
-                return;
-            }
         }
 
-        Assert.Fail("The Game Hook transport did not connect.");
+        Assert.Equal(LiveConnectionStatus.Connected, server.Status);
+
+        // A few more exchanges, so a reply with the autosync slots has arrived.
+        for (int i = 0; i < 5; i++)
+        {
+            transport.Publish(new LiveSnapshot { SessionId = "session", CommandVersion = 1 });
+            await Task.Delay(100);
+        }
     }
 
     private sealed class World : IDisposable

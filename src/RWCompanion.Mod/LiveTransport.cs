@@ -157,6 +157,8 @@ internal sealed class LiveTransport
                 }
             }
             catch (Exception exception) when (exception is IOException || exception is SocketException || exception is UnauthorizedAccessException || exception is OperationCanceledException || exception is System.Runtime.Serialization.SerializationException || exception is ArgumentException || exception is ObjectDisposedException) { }
+            // A request sent on a connection that just failed is never answered, so the game stops waiting now.
+            lock (_sync) if (_saveSync is { Sent: true } sent && !sent.Done.IsSet) sent.Finish("The connection to Companion stopped, so the save loaded as it was.");
             try { await Task.Delay(1000, stop); }
             catch (OperationCanceledException) { }
         }
