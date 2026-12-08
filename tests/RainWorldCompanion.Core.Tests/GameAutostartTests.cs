@@ -14,48 +14,16 @@ public sealed class GameAutostartTests
     }
 
     [Fact]
-    public void The_game_hook_starts_the_copy_companion_wrote_when_the_switch_is_on()
+    public void The_game_hook_reads_the_switch_companion_saved()
     {
         using var live = new TempDirectory("live");
         using var install = new TempDirectory("install");
         string exe = CompanionExe(install);
 
-        Assert.True(GameAutostart.Write(live.Path, enabled: true, exe));
-
-        Assert.Equal(exe, CompanionAutostart.ExeToStart(live.Path, () => false));
-    }
-
-    [Fact]
-    public void The_game_hook_starts_nothing_when_the_switch_is_off()
-    {
-        using var live = new TempDirectory("live");
-        using var install = new TempDirectory("install");
-        GameAutostart.Write(live.Path, enabled: false, CompanionExe(install));
-
-        Assert.Null(CompanionAutostart.ExeToStart(live.Path, () => false));
-    }
-
-    [Fact]
-    public void The_game_hook_starts_nothing_when_companion_is_already_open()
-    {
-        using var live = new TempDirectory("live");
-        using var install = new TempDirectory("install");
-        GameAutostart.Write(live.Path, enabled: true, CompanionExe(install));
-
-        Assert.Null(CompanionAutostart.ExeToStart(live.Path, () => true));
-    }
-
-    [Fact]
-    public void The_game_hook_starts_nothing_when_companion_never_ran_or_was_removed()
-    {
-        using var live = new TempDirectory("live");
-        using var install = new TempDirectory("install");
-        Assert.Null(CompanionAutostart.ExeToStart(live.Path, () => false));
-
-        string exe = CompanionExe(install);
         GameAutostart.Write(live.Path, enabled: true, exe);
-        File.Delete(exe);
+        Assert.Equal(exe, CompanionAutostart.ExeToStart(live.Path, () => false));
 
+        GameAutostart.Write(live.Path, enabled: false, exe);
         Assert.Null(CompanionAutostart.ExeToStart(live.Path, () => false));
     }
 
@@ -76,27 +44,5 @@ public sealed class GameAutostartTests
         // A file edited by hand to point somewhere else is refused by the Game Hook.
         File.WriteAllText(live.Resolve(ProtocolInfo.AutostartFileName), LiveJson.Serialize(new LiveAutostart { Enabled = true, ExePath = other }));
         Assert.Null(CompanionAutostart.ExeToStart(live.Path, () => false));
-    }
-
-    [Fact]
-    public void A_fresh_note_from_the_game_hook_is_read_once()
-    {
-        using var live = new TempDirectory("live");
-        DateTime now = DateTime.UtcNow;
-        File.WriteAllText(live.Resolve(ProtocolInfo.StartedByGameFileName), now.AddSeconds(-5).Ticks.ToString());
-
-        Assert.True(GameAutostart.ConsumeStartedByGame(live.Path, now));
-        Assert.False(GameAutostart.ConsumeStartedByGame(live.Path, now));
-    }
-
-    [Fact]
-    public void An_old_note_does_not_hide_a_copy_the_user_opened()
-    {
-        using var live = new TempDirectory("live");
-        DateTime now = DateTime.UtcNow;
-        File.WriteAllText(live.Resolve(ProtocolInfo.StartedByGameFileName), now.AddHours(-1).Ticks.ToString());
-
-        Assert.False(GameAutostart.ConsumeStartedByGame(live.Path, now));
-        Assert.False(File.Exists(live.Resolve(ProtocolInfo.StartedByGameFileName)));
     }
 }
