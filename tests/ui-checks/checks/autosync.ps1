@@ -1,18 +1,29 @@
 $ErrorActionPreference = 'Stop'
 Import-Module $env:RWC_UI_MODULE
 
-# Autosync on slot 1 copies the newer of sav and online_sav onto the other, takes a backup first,
-# and then follows a new save written to online_sav while the app stays open.
+# Turning Autosync on asks which file to keep when the two differ, copies that one over the other
+# with a backup first, and from then on refuses a copy that would drop a campaign.
 
 $p = Initialize-RwcProfile
+$fixtures = Join-Path $PSScriptRoot '..\..\RainWorldCompanion.Core.Tests\Fixtures'
 $local = Join-Path $p.Saves 'sav'
 $online = Join-Path $p.Saves 'online_sav'
+$local2 = Join-Path $p.Saves 'sav2'
+$online2 = Join-Path $p.Saves 'online_sav2'
 
-# sav is newer, so turning autosync on copies it onto online_sav.
-(Get-Item $online).LastWriteTimeUtc = (Get-Date).ToUniversalTime().AddHours(-1)
-$localHash = (Get-FileHash $local -Algorithm SHA256).Hash
-$oldOnlineHash = (Get-FileHash $online -Algorithm SHA256).Hash
+# Slot 2: the local file holds no campaign and is the newer one. The online file holds the campaigns.
+Copy-Item (Join-Path $fixtures 'online_sav.bin') $local2 -Force
+Copy-Item (Join-Path $fixtures 'sav2.bin') $online2 -Force
+(Get-Item $online2).LastWriteTimeUtc = (Get-Date).ToUniversalTime().AddHours(-2)
+
+function Get-Hash($Path) { (Get-FileHash $Path -Algorithm SHA256).Hash }
+
+$localHash = Get-Hash $local
+$oldOnlineHash = Get-Hash $online
+$emptyLocal2Hash = Get-Hash $local2
+$online2Hash = Get-Hash $online2
 Assert-Rwc ($localHash -ne $oldOnlineHash) 'sav and online_sav differ before autosync'
+Assert-Rwc ($emptyLocal2Hash -ne $online2Hash) 'sav2 and online_sav2 differ before autosync'
 
 Start-Rwc | Out-Null
 
@@ -27,44 +38,87 @@ function Show-Element($Element) {
 function Wait-Hash($Path, $Hash, $What) {
     $deadline = (Get-Date).AddSeconds(30)
     while ((Get-Date) -lt $deadline) {
-        if ((Get-FileHash $Path -Algorithm SHA256).Hash -eq $Hash) { return }
+        if ((Test-Path $Path) -and (Get-Hash $Path) -eq $Hash) { return }
         Start-Sleep -Milliseconds 500
     }
     throw "timed out waiting for $What"
 }
 
-$switch = Find-RwcElement -Name 'Autosync SLOT 1' -ControlType CheckBox -TimeoutSeconds 20
+function Get-Switch($Slot) { Find-RwcElement -Name "Autosync SLOT $Slot" -ControlType CheckBox -TimeoutSeconds 20 }
+
+function Get-SwitchState($Slot) {
+    (Get-RwcPattern (Get-Switch $Slot) ([System.Windows.Automation.TogglePattern]::Pattern)).Current.ToggleState
+}
+
+function Test-Selected($Dialog, $Name) {
+    $radio = Find-RwcElement -Name $Name -ControlType RadioButton -Scope $Dialog
+    (Get-RwcPattern $radio ([System.Windows.Automation.SelectionItemPattern]::Pattern)).Current.IsSelected
+}
+
+$switch = Get-Switch 2
 Show-Element $switch
-Get-RwcTree -Name 'before-tree' | Out-Null
 Save-RwcScreenshot -Name 'autosync-off' | Out-Null
 
+# Slot 2, cancelled: nothing is written and the switch goes back to off.
 Switch-RwcElement $switch
+$dialog = Find-RwcWindow -Title 'Turn on Autosync' -TimeoutSeconds 20
+Get-RwcTree -Scope $dialog -Name 'start-dialog-slot2-tree' | Out-Null
+$texts = Get-RwcText $dialog
+Save-RwcScreenshot -Name 'autosync-start-slot2' -Window 'Turn on Autosync' | Out-Null
+Assert-Rwc (Test-Selected $dialog 'Online play  (online_sav2)') 'the file that holds the campaigns is the one suggested'
+Assert-Rwc (@($texts | Where-Object { $_ -eq 'online_sav2 replaces sav2.' }).Count -eq 1) 'the dialog says which file replaces which'
+Find-RwcElement -Name 'Cancel' -ControlType Button -Scope $dialog | Invoke-RwcElement
+Start-Sleep -Seconds 2
+Assert-Rwc ((Get-SwitchState 2) -eq 'Off') 'cancel leaves autosync off'
+Assert-Rwc ((Get-Hash $local2) -eq $emptyLocal2Hash) 'cancel leaves sav2 alone'
+
+# Slot 2, accepted: the online campaigns reach the local file.
+Switch-RwcElement (Get-Switch 2)
+$dialog = Find-RwcWindow -Title 'Turn on Autosync' -TimeoutSeconds 20
+Find-RwcElement -Name 'Turn on Autosync' -ControlType Button -Scope $dialog | Invoke-RwcElement
+Wait-Hash $local2 $online2Hash 'sav2 to match online_sav2'
+Start-Sleep -Seconds 3
+Assert-Rwc ((Get-SwitchState 2) -eq 'On') 'autosync is on for slot 2'
+Assert-Rwc ((Get-Hash $online2) -eq $online2Hash) 'online_sav2 is unchanged'
+Show-Element (Get-Switch 2)
+Get-RwcTree -Name 'after-slot2-tree' | Out-Null
+Save-RwcScreenshot -Name 'autosync-on-slot2' | Out-Null
+
+# Slot 1, the other direction picked by hand: online_sav holds no campaign, and the user keeps it anyway.
+Switch-RwcElement (Get-Switch 1)
+$dialog = Find-RwcWindow -Title 'Turn on Autosync' -TimeoutSeconds 20
+Assert-Rwc (Test-Selected $dialog 'Local play  (sav)') 'slot 1 suggests the local file'
+Find-RwcElement -Name 'Online play  (online_sav)' -ControlType RadioButton -Scope $dialog | Select-RwcElement
+Get-RwcTree -Scope $dialog -Name 'start-dialog-slot1-tree' | Out-Null
+$texts = Get-RwcText $dialog
+Save-RwcScreenshot -Name 'autosync-start-slot1-other-way' -Window 'Turn on Autosync' | Out-Null
+Assert-Rwc (@($texts | Where-Object { $_ -eq 'online_sav replaces sav.' }).Count -eq 1) 'picking the other side changes what is replaced'
+Find-RwcElement -Name 'Local play  (sav)' -ControlType RadioButton -Scope $dialog | Select-RwcElement
+Find-RwcElement -Name 'Turn on Autosync' -ControlType Button -Scope $dialog | Invoke-RwcElement
 Wait-Hash $online $localHash 'online_sav to match sav'
 Start-Sleep -Seconds 3
-Show-Element (Find-RwcElement -Name 'Autosync SLOT 1' -ControlType CheckBox)
-Get-RwcTree -Name 'after-enable-tree' | Out-Null
-Save-RwcScreenshot -Name 'autosync-on-first-sync' | Out-Null
 
 $kept = @(Get-ChildItem (Join-Path $p.Root 'backups') -Recurse -File -Filter 'online_sav' |
-    Where-Object { (Get-FileHash $_.FullName -Algorithm SHA256).Hash -eq $oldOnlineHash })
+    Where-Object { (Get-Hash $_.FullName) -eq $oldOnlineHash })
 Assert-Rwc ($kept.Count -ge 1) 'a backup holds the online_sav that autosync replaced'
+$kept2 = @(Get-ChildItem (Join-Path $p.Root 'backups') -Recurse -File -Filter 'sav2' |
+    Where-Object { (Get-Hash $_.FullName) -eq $emptyLocal2Hash })
+Assert-Rwc ($kept2.Count -ge 1) 'a backup holds the sav2 that autosync replaced'
 
 # online_sav replaced by a save with no campaign, as if written elsewhere. Copying it onto sav
 # would drop sav's campaign, so autosync leaves both files alone and says why.
-$fixtures = Join-Path $PSScriptRoot '..\..\RainWorldCompanion.Core.Tests\Fixtures'
 Copy-Item (Join-Path $fixtures 'online_sav.bin') $online -Force
 Start-Sleep -Seconds 8
-Assert-Rwc ((Get-FileHash $local -Algorithm SHA256).Hash -eq $localHash) 'sav keeps its campaign'
-Show-Element (Find-RwcElement -Name 'Autosync SLOT 1' -ControlType CheckBox)
+Assert-Rwc ((Get-Hash $local) -eq $localHash) 'sav keeps its campaign'
+Show-Element (Get-Switch 1)
 $texts = Get-RwcTree -Name 'after-conflict-tree'
 Save-RwcScreenshot -Name 'autosync-refused' | Out-Null
 Assert-Rwc (@($texts | Where-Object { $_ -like '*did not copy over it*' }).Count -ge 1) 'the slot says why it did not sync'
 
 Stop-Rwc
 
-# Started again, the switch is still on.
+# Started again, the switches are still on.
 Start-Rwc | Out-Null
-$switch = Find-RwcElement -Name 'Autosync SLOT 1' -ControlType CheckBox -TimeoutSeconds 20
-$state = (Get-RwcPattern $switch ([System.Windows.Automation.TogglePattern]::Pattern)).Current.ToggleState
-Assert-Rwc ($state -eq 'On') "autosync is still on after a restart ($state)"
+Assert-Rwc ((Get-SwitchState 1) -eq 'On') 'autosync is still on for slot 1 after a restart'
+Assert-Rwc ((Get-SwitchState 2) -eq 'On') 'autosync is still on for slot 2 after a restart'
 Stop-Rwc

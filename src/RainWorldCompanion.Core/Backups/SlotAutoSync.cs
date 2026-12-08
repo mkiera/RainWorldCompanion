@@ -19,6 +19,23 @@ public enum SlotAutoSyncState
 
 public sealed record SlotAutoSyncStatus(int Slot, SlotAutoSyncState State, string Text);
 
+/// <summary>What turning a slot on would start from. Suggested is None when the two files are the
+/// same or neither exists, so there is nothing to choose.</summary>
+public sealed record SlotAutoSyncStart(
+    int Slot,
+    SlotSide Local,
+    SlotSide Online,
+    string? LocalSha256,
+    string? OnlineSha256,
+    SlotAutoSync.SyncDirection Suggested)
+{
+    public bool NeedsChoice => Suggested != SlotAutoSync.SyncDirection.None;
+
+    public bool CanKeepLocal => Local.Exists;
+
+    public bool CanKeepOnline => Online.Exists;
+}
+
 /// <summary>
 /// Keeps a slot's local file (sav3) and its Rain Meadow online file (online_sav3) the same. Rain
 /// Meadow reloads the save from disk when a lobby is joined and when it is left, and the game has
@@ -113,6 +130,138 @@ public sealed class SlotAutoSync
 
             _status.Remove(slot);
             _failed.Remove(slot);
+        }
+    }
+
+    /// <summary>Changes nothing on disk.</summary>
+    public SlotAutoSyncStart PlanStart(int slot)
+    {
+        if (slot < SaveSlotRef.MinSlot || slot > SaveSlotRef.MaxSlot)
+        {
+            throw new ArgumentOutOfRangeException(nameof(slot));
+        }
+
+        SlotSide local = _copies.ReadSide(new SaveSlotRef(SaveRealm.Local, slot), includeCampaigns: true);
+        SlotSide online = _copies.ReadSide(new SaveSlotRef(SaveRealm.Online, slot), includeCampaigns: true);
+        string? localHash = local.Exists ? Hashing.ComputeFileSha256(local.FullPath) : null;
+        string? onlineHash = online.Exists ? Hashing.ComputeFileSha256(online.FullPath) : null;
+
+        return new SlotAutoSyncStart(slot, local, online, localHash, onlineHash, Suggest(local, online, localHash, onlineHash));
+    }
+
+    // The side that holds campaigns wins over one that holds none. Between two that both do, the newer one.
+    internal static SyncDirection Suggest(SlotSide local, SlotSide online, string? localHash, string? onlineHash)
+    {
+        if (string.Equals(localHash, onlineHash, StringComparison.OrdinalIgnoreCase))
+        {
+            return SyncDirection.None;
+        }
+
+        static int Campaigns(SlotSide side) => side.Exists && side.Metadata is { ParseError: null } meta ? meta.Campaigns.Count : 0;
+
+        if (!online.Exists || (Campaigns(online) == 0 && Campaigns(local) > 0))
+        {
+            return SyncDirection.LocalToOnline;
+        }
+
+        if (!local.Exists || (Campaigns(local) == 0 && Campaigns(online) > 0))
+        {
+            return SyncDirection.OnlineToLocal;
+        }
+
+        return local.LastWriteUtc >= online.LastWriteUtc ? SyncDirection.LocalToOnline : SyncDirection.OnlineToLocal;
+    }
+
+    /// <summary>
+    /// Turns a slot on. The file the user chose to keep is copied over the other one first, with a
+    /// backup, whatever each holds. The slot stays off when that copy fails.
+    /// </summary>
+    public SlotAutoSyncStatus Start(SlotAutoSyncStart plan, SyncDirection keep, out bool wrote, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        wrote = false;
+        int slot = plan.Slot;
+
+        lock (_checkLock)
+        {
+            string? synced = plan.LocalSha256 ?? plan.OnlineSha256;
+            SlotAutoSyncStatus status = new(
+                slot,
+                SlotAutoSyncState.InSync,
+                plan.Local.Exists ? "Local and online are the same." : "Neither file exists yet.");
+
+            if (plan.NeedsChoice)
+            {
+                if (keep is not (SyncDirection.LocalToOnline or SyncDirection.OnlineToLocal))
+                {
+                    throw new ArgumentOutOfRangeException(nameof(keep));
+                }
+
+                bool toOnline = keep == SyncDirection.LocalToOnline;
+                SlotSide from = toOnline ? plan.Local : plan.Online;
+                SlotSide to = toOnline ? plan.Online : plan.Local;
+                string? sourceHash = toOnline ? plan.LocalSha256 : plan.OnlineSha256;
+                string? targetHash = toOnline ? plan.OnlineSha256 : plan.LocalSha256;
+
+                if (sourceHash is null)
+                {
+                    return new SlotAutoSyncStatus(slot, SlotAutoSyncState.Failed, $"{from.FileName} is not there, so there is nothing to copy from. Autosync is still off.");
+                }
+
+                SlotCopyResult result = _copies.SyncSlot(
+                    new SaveSlotRef(from.Realm, slot),
+                    new SaveSlotRef(to.Realm, slot),
+                    sourceHash,
+                    targetHash,
+                    null,
+                    ct);
+                wrote = result.LiveFolderModified;
+
+                if (!result.Success)
+                {
+                    return new SlotAutoSyncStatus(
+                        slot,
+                        SlotAutoSyncState.Failed,
+                        (result.Errors.Count > 0 ? result.Errors[0] : $"{from.FileName} could not be copied onto {to.FileName}.") + " Autosync is still off.");
+                }
+
+                synced = sourceHash;
+                string time = _time.GetLocalNow().ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+                status = new SlotAutoSyncStatus(slot, SlotAutoSyncState.Synced, $"Copied {from.FileName} onto {to.FileName} at {time}.");
+            }
+
+            lock (_gate)
+            {
+                _state.Slots.TryGetValue(Key(slot), out SlotState? before);
+                _state.Slots[Key(slot)] = new SlotState { Enabled = true, LastSyncedSha256 = synced };
+                try
+                {
+                    WriteState();
+                }
+                catch
+                {
+                    if (before is null)
+                    {
+                        _state.Slots.Remove(Key(slot));
+                    }
+                    else
+                    {
+                        _state.Slots[Key(slot)] = before;
+                    }
+
+                    throw;
+                }
+
+                _failed.Remove(slot);
+                _status[slot] = status;
+                foreach (string name in new[] { plan.Local.FileName, plan.Online.FileName })
+                {
+                    _seen.Remove(Path.Combine(_copies.SaveRoot, name));
+                    _hashes.Remove(Path.Combine(_copies.SaveRoot, name));
+                }
+            }
+
+            return status;
         }
     }
 
@@ -316,7 +465,7 @@ public sealed class SlotAutoSync
                 return new SlotAutoSyncStatus(
                     slot,
                     SlotAutoSyncState.Conflict,
-                    $"{localName} and {onlineName} both changed since the last sync. Copy one onto the other with Copy Slot, and autosync carries on from there.");
+                    $"{localName} and {onlineName} both changed since the last sync. Turn Autosync off and on again to pick which one to keep.");
             case SyncDirection.SourceMissing:
                 return new SlotAutoSyncStatus(
                     slot,
@@ -488,14 +637,14 @@ public sealed class SlotAutoSync
 
             if (match is null)
             {
-                return $"{to.FileName} has a {campaign.DisplayName} campaign that {from.FileName} does not, so autosync did not copy over it. Copy one onto the other with Copy Slot, and autosync carries on from there.";
+                return $"{to.FileName} has a {campaign.DisplayName} campaign that {from.FileName} does not, so autosync did not copy over it. Turn Autosync off and on again to pick which one to keep.";
             }
 
             if (match.CycleNum < campaign.CycleNum)
             {
                 return string.Format(
                     CultureInfo.InvariantCulture,
-                    "{0} is at {1} cycle {2} and {3} is at cycle {4}, so autosync did not copy the older save over the newer one. Copy one onto the other with Copy Slot, and autosync carries on from there.",
+                    "{0} is at {1} cycle {2} and {3} is at cycle {4}, so autosync did not copy the older save over the newer one. Turn Autosync off and on again to pick which one to keep.",
                     from.FileName,
                     campaign.DisplayName,
                     match.CycleNum,

@@ -15,7 +15,8 @@ worded as things ended up. The pre-release sections stay for their tags.
 
 - Each slot in the Rain Meadow section has an Autosync switch. While Companion
   is open, every new save in that slot is copied to its other file, with a
-  backup first, so local and online play continue from the same place. With
+  backup first, so local and online play continue from the same place. When
+  you turn it on and the two files differ, you pick which one to keep. With
   Companion Game Hook 1.0.15, the copy also happens the moment you join or
   leave a lobby, before the game loads the save.
 - On the Alpha channel, a build you chose Install when ready for installs as

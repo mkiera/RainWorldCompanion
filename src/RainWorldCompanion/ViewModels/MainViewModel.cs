@@ -4581,21 +4581,105 @@ public sealed partial class MainViewModel : ObservableObject, IBusyGuard
 
     private void SetAutoSync(int slot, bool enabled)
     {
+        // Posted, so the switch can be set back after its own binding update has finished.
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is null)
+        {
+            _ = SetAutoSyncAsync(slot, enabled);
+        }
+        else
+        {
+            dispatcher.BeginInvoke(() => _ = SetAutoSyncAsync(slot, enabled));
+        }
+    }
+
+    private async Task SetAutoSyncAsync(int slot, bool enabled)
+    {
         string? problem = null;
+        Exception? failure = null;
+
         try
         {
-            _autoSync?.SetEnabled(slot, enabled);
+            if (_autoSync is not { } sync)
+            {
+                return;
+            }
+
+            if (!enabled)
+            {
+                sync.SetEnabled(slot, false);
+                return;
+            }
+
+            if (sync.IsEnabled(slot))
+            {
+                return;
+            }
+
+            if (IsBusy)
+            {
+                problem = "Autosync was not turned on, because another action is still running.";
+                return;
+            }
+
+            SlotAutoSyncStart plan;
+            BeginBusy("Autosync", "Reading both saves");
+            try
+            {
+                plan = await Task.Run(() => sync.PlanStart(slot));
+            }
+            finally
+            {
+                EndBusy();
+            }
+
+            SlotAutoSync.SyncDirection keep = plan.Suggested;
+            if (plan.NeedsChoice)
+            {
+                var dialog = new AutoSyncStartDialog(plan);
+                if (ShowDialog(dialog) != true)
+                {
+                    return;
+                }
+
+                keep = dialog.ChosenDirection;
+            }
+
+            bool wrote = false;
+            SlotAutoSyncStatus status;
+            BeginBusy("Turning on Autosync", "Taking a backup");
+            try
+            {
+                status = await Task.Run(() => sync.Start(plan, keep, out wrote));
+            }
+            finally
+            {
+                EndBusy();
+            }
+
+            if (wrote)
+            {
+                await ReloadAsync(preserveVerification: true);
+            }
+
+            if (status.State == SlotAutoSyncState.Failed)
+            {
+                problem = status.Text;
+            }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex)
         {
-            problem = "The autosync setting could not be saved: " + ex.Message;
+            problem = enabled ? "Autosync could not be turned on." : "Autosync could not be turned off.";
+            failure = ex;
+        }
+        finally
+        {
+            ApplyAutoSyncStatus();
         }
 
-        ApplyAutoSyncStatus();
-
-        if (problem is not null && AutoSyncSlots.FirstOrDefault(item => item.Slot == slot) is { } failed)
+        if (problem is not null)
         {
-            failed.Apply(failed.IsEnabled, new SlotAutoSyncStatus(slot, SlotAutoSyncState.Failed, problem));
+            Report(problem, failure);
         }
     }
 

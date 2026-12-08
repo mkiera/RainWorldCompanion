@@ -193,6 +193,108 @@ public class SlotAutoSyncTests
         Assert.Equal(local, world.Read("sav3"));
     }
 
+    private static byte[] NoCampaigns() => FixtureFiles.Bytes("online_sav.bin");
+
+    [Fact]
+    public void Turning_on_with_an_empty_local_file_suggests_keeping_online_and_then_syncs_both_ways()
+    {
+        using var world = new SyncWorld();
+        byte[] empty = NoCampaigns();
+        world.Write("sav3", empty);
+        world.Write("online_sav3", Save(7));
+        // The empty file is the newer one, which is what made the older rule pick the wrong side.
+        File.SetLastWriteTimeUtc(world.Live.Resolve("online_sav3"), DateTime.UtcNow.AddHours(-2));
+
+        SlotAutoSyncStart plan = world.Sync.PlanStart(3);
+
+        Assert.True(plan.NeedsChoice);
+        Assert.Equal(SlotAutoSync.SyncDirection.OnlineToLocal, plan.Suggested);
+        Assert.False(world.Sync.IsEnabled(3));
+        Assert.Equal(empty, world.Read("sav3"));
+
+        SlotAutoSyncStatus status = world.Sync.Start(plan, plan.Suggested, out bool wrote);
+
+        Assert.True(wrote);
+        Assert.Equal(SlotAutoSyncState.Synced, status.State);
+        Assert.True(world.Sync.IsEnabled(3));
+        Assert.Equal(Save(7), world.Read("sav3"));
+        BackupSnapshot backup = Assert.Single(world.Backups.ListBackups());
+        Assert.Equal(empty, File.ReadAllBytes(Path.Combine(backup.DirectoryPath, "sav3")));
+
+        world.Write("sav3", Save(8));
+        world.Settle();
+        Assert.Equal(Save(8), world.Read("online_sav3"));
+
+        world.Write("online_sav3", Save(9));
+        world.Settle();
+        Assert.Equal(Save(9), world.Read("sav3"));
+    }
+
+    [Fact]
+    public void The_side_the_user_keeps_replaces_the_other_even_when_it_is_behind()
+    {
+        using var world = new SyncWorld();
+        world.Write("sav3", Save(3));
+        world.Write("online_sav3", Save(20, "Yellow"));
+
+        SlotAutoSyncStart plan = world.Sync.PlanStart(3);
+        SlotAutoSyncStatus status = world.Sync.Start(plan, SlotAutoSync.SyncDirection.LocalToOnline, out _);
+
+        Assert.Equal(SlotAutoSyncState.Synced, status.State);
+        Assert.Equal(Save(3), world.Read("online_sav3"));
+        world.Settle();
+        Assert.NotEqual(SlotAutoSyncState.Conflict, world.Sync.StatusFor(3).State);
+    }
+
+    [Fact]
+    public void A_file_saved_after_the_choice_was_shown_is_not_replaced_and_the_slot_stays_off()
+    {
+        using var world = new SyncWorld();
+        world.Write("sav3", Save(3));
+        world.Write("online_sav3", Save(5));
+        SlotAutoSyncStart plan = world.Sync.PlanStart(3);
+
+        world.Write("sav3", Save(6));
+        SlotAutoSyncStatus status = world.Sync.Start(plan, SlotAutoSync.SyncDirection.OnlineToLocal, out _);
+
+        Assert.Equal(SlotAutoSyncState.Failed, status.State);
+        Assert.False(world.Sync.IsEnabled(3));
+        Assert.Equal(Save(6), world.Read("sav3"));
+    }
+
+    [Fact]
+    public void Only_a_file_that_exists_can_be_kept()
+    {
+        using var world = new SyncWorld();
+        world.Write("sav3", Save(3));
+
+        SlotAutoSyncStart plan = world.Sync.PlanStart(3);
+
+        Assert.Equal(SlotAutoSync.SyncDirection.LocalToOnline, plan.Suggested);
+        Assert.False(plan.CanKeepOnline);
+        Assert.Equal(SlotAutoSyncState.Failed, world.Sync.Start(plan, SlotAutoSync.SyncDirection.OnlineToLocal, out _).State);
+        Assert.False(File.Exists(world.Live.Resolve("online_sav3")));
+
+        Assert.Equal(SlotAutoSyncState.Synced, world.Sync.Start(plan, SlotAutoSync.SyncDirection.LocalToOnline, out _).State);
+        Assert.Equal(Save(3), world.Read("online_sav3"));
+    }
+
+    [Fact]
+    public void Two_files_that_are_the_same_need_no_choice()
+    {
+        using var world = new SyncWorld();
+        world.Write("sav3", Save(3));
+        world.Write("online_sav3", Save(3));
+
+        SlotAutoSyncStart plan = world.Sync.PlanStart(3);
+
+        Assert.False(plan.NeedsChoice);
+        Assert.Equal(SlotAutoSyncState.InSync, world.Sync.Start(plan, plan.Suggested, out bool wrote).State);
+        Assert.False(wrote);
+        Assert.True(world.Sync.IsEnabled(3));
+        Assert.Empty(world.Backups.ListBackups());
+    }
+
     [Theory]
     [InlineData("a", "b", "a", SlotAutoSync.SyncDirection.OnlineToLocal)]
     [InlineData("b", "a", "a", SlotAutoSync.SyncDirection.LocalToOnline)]

@@ -1536,7 +1536,7 @@
                                   Content="Autosync"
                                   IsChecked="{Binding AutoSync.IsEnabled, Mode=TwoWay}"
                                   Visibility="{Binding HasAutoSync, Converter={StaticResource BoolToVis}}"
-                                  ToolTip="Each time the game saves this slot, copy the save to its other file, so local play and Rain Meadow play continue from the same place. A backup is taken before every copy."
+                                  ToolTip="Each time the game saves this slot, copy the save to its other file, so local play and Rain Meadow play continue from the same place. When the two files differ, you first pick which one to keep. A backup is taken before every copy."
                                   AutomationProperties.Name="{Binding HeaderText, StringFormat='Autosync {0}'}" />
                         <StackPanel Orientation="Horizontal">
                             <Border Width="24" Height="24" CornerRadius="4"
