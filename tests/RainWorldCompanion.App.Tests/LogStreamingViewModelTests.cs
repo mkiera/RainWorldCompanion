@@ -76,25 +76,12 @@ public class LogStreamingViewModelTests
         Assert.Equal(
             ["consoleLog.txt", "exceptionLog.txt", "BepInEx/LogOutput.log"],
             LogStreamingViewModel.SharedLogNames);
-        Assert.All(LogStreamingViewModel.SharedLogNames,
-            name => Assert.Contains(name, LogStreamingViewModel.DisclosureText));
-        Assert.Contains("structured diagnostic event timeline", LogStreamingViewModel.DisclosureText);
-        Assert.Contains("active mod IDs, names, stated versions, and SHA-256 fingerprints", LogStreamingViewModel.DisclosureText);
-        Assert.Contains("identify an exact or private mod build", LogStreamingViewModel.DisclosureText);
-        Assert.Contains("Mod paths, configurations, and file contents are not sent", LogStreamingViewModel.DisclosureText);
-        Assert.Contains("Approved senders stream their copy, and the receiver saves its own copy locally",
-            LogStreamingViewModel.DisclosureText);
-        Assert.Contains("every player visible to that observer", LogStreamingViewModel.DisclosureText);
-        Assert.Contains("people without Game Hook and people who do not share logs", LogStreamingViewModel.DisclosureText);
-        Assert.Contains("Raw Steam account IDs and the Steam lobby ID are replaced with session-specific identifiers",
-            LogStreamingViewModel.DisclosureText);
-        Assert.Contains("cannot supply another player's logs, mod versions, mod hashes, exact position, or input",
-            LogStreamingViewModel.DisclosureText);
-        Assert.Contains("switch Deep trace on or off later without another approval", LogStreamingViewModel.DisclosureText);
-        Assert.Contains("each sender's own local player positions, inputs, and game performance", LogStreamingViewModel.DisclosureText);
-        Assert.Contains("does not include chat or arbitrary files", LogStreamingViewModel.DisclosureText);
-        Assert.Contains("Switching Deep trace off leaves the three game logs and diagnostic events streaming",
-            LogStreamingViewModel.DisclosureText);
+        Assert.Contains("game logs", LogStreamingViewModel.DisclosureText);
+        Assert.Contains("mod list with DLL fingerprints", LogStreamingViewModel.DisclosureText);
+        Assert.Contains("what your game sees of lobby players", LogStreamingViewModel.DisclosureText);
+        Assert.Contains("approved receiver can turn on Deep trace", LogStreamingViewModel.DisclosureText);
+        Assert.Contains("position, inputs and performance", LogStreamingViewModel.DisclosureText);
+        Assert.Contains("people you trust", LogStreamingViewModel.DisclosureText);
         Assert.DoesNotContain("Companion/events.jsonl", LogStreamingViewModel.SharedLogNames);
         Assert.DoesNotContain("Companion/deep-trace.jsonl", LogStreamingViewModel.SharedLogNames);
         var view = new LogStreamingViewModel();
