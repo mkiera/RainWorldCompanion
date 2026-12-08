@@ -149,9 +149,6 @@ public sealed partial class UpdatesViewModel : ObservableObject
 
     public UpdateViewModel Updates => _updates;
 
-    // Declines by default, so a queued build never closes the app unless the window can ask.
-    public Func<string, bool> ConfirmQueuedInstall { get; set; } = _ => false;
-
     public void CancelQueuedInstall() => _closed.Cancel();
 
     public ObservableCollection<ChannelViewModel> Channels { get; } = new();
@@ -256,7 +253,7 @@ public sealed partial class UpdatesViewModel : ObservableObject
         try
         {
             await _updates.InstallBranchBuildAsync(row.Build,
-                row.Build.IsPending ? _closed.Token : CancellationToken.None, ConfirmQueuedInstall);
+                row.Build.IsPending ? _closed.Token : CancellationToken.None);
             Adopt();
         }
         finally

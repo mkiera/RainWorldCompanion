@@ -18,6 +18,8 @@ worded as things ended up. The pre-release sections stay for their tags.
   backup first, so local and online play continue from the same place. With
   Companion Game Hook 1.0.15, the copy also happens the moment you join or
   leave a lobby, before the game loads the save.
+- On the Alpha channel, a build you chose Install when ready for installs as
+  soon as it finishes, without asking again.
 
 ## 1.4.3-beta.1 - 2026-12-06
 
