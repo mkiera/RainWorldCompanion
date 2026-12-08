@@ -46,8 +46,8 @@
                     </StackPanel>
                 </DockPanel>
 
-                <StackPanel x:Name="Portraits" Orientation="Horizontal" Margin="0,8,0,0" MinHeight="32">
-                    <ItemsControl ItemsSource="{Binding Portraits}" ItemTemplate="{StaticResource SidePortrait}">
+                <StackPanel Orientation="Horizontal" Margin="0,8,0,0" MinHeight="32">
+                    <ItemsControl x:Name="Portraits" ItemsSource="{Binding Portraits}" ItemTemplate="{StaticResource SidePortrait}">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
                                 <StackPanel Orientation="Horizontal" />

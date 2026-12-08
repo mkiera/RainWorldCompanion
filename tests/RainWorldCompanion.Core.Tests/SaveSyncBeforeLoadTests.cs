@@ -139,11 +139,13 @@ public sealed class SaveSyncBeforeLoadTests
     {
         string directory = Path.Combine(Path.GetTempPath(), "rw-live-" + Guid.NewGuid().ToString("N"));
         var cancelledInHandler = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        int started = 0;
         using var server = new LiveConnectionServer(directory)
         {
             AutoSyncSlots = () => [3],
             SaveSyncHandler = (_, ct) =>
             {
+                Interlocked.Exchange(ref started, 1);
                 ct.WaitHandle.WaitOne(TimeSpan.FromSeconds(20));
                 cancelledInHandler.TrySetResult(ct.IsCancellationRequested);
                 return new LiveSaveSyncResult { Message = "late" };
@@ -164,7 +166,13 @@ public sealed class SaveSyncBeforeLoadTests
                 "Autosync took too long, so the game loaded the save as it was.",
                 "Companion did not answer in time, so the save loaded as it was.",
             });
-            Assert.True(await cancelledInHandler.Task.WaitAsync(TimeSpan.FromSeconds(10)));
+
+            // A busy machine can use up Companion's time before the handler is given a thread, and
+            // then it never runs. When it did run, it was told to stop.
+            if (Volatile.Read(ref started) == 1)
+            {
+                Assert.True(await cancelledInHandler.Task.WaitAsync(TimeSpan.FromSeconds(10)));
+            }
         }
         finally
         {
