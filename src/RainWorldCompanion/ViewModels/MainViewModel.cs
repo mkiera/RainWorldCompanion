@@ -19,6 +19,7 @@ using RainWorldCompanion.Core.Settings;
 using RainWorldCompanion.Core.System;
 using RainWorldCompanion.Core.Telemetry;
 using RainWorldCompanion.Core.Updates;
+using RainWorldCompanion.LiveProtocol;
 using RainWorldCompanion.Services;
 using RainWorldCompanion.Theming;
 using RainWorldCompanion.Views;
@@ -56,6 +57,7 @@ public sealed partial class MainViewModel : ObservableObject, IBusyGuard
 
     /// <summary>Built beside the backup service, because it borrows that service's safety snapshot.</summary>
     private SlotCopyService? _copyService;
+    private SlotAutoSync? _autoSync;
 
     /// <summary>Built beside the backup service too, for the same reason: a load takes a snapshot.</summary>
     private SaveLibrary? _library;
@@ -110,6 +112,9 @@ public sealed partial class MainViewModel : ObservableObject, IBusyGuard
         _gameDetector = gameDetector;
         _icons = icons;
         _appVersion = appVersion;
+        AutoSyncSlots = Enumerable.Range(SaveSlotRef.MinSlot, SaveSlotRef.MaxSlot)
+            .Select(slot => new SlotAutoSyncViewModel(slot, SetAutoSync))
+            .ToList();
         Live = new LiveSessionViewModel(InstallCompanionModAsync,
             TeleportLivePlayerAsync,
             SetLiveHostControlAsync,
@@ -577,6 +582,7 @@ public sealed partial class MainViewModel : ObservableObject, IBusyGuard
         AdoptTheme();
         Live.MapView.SpoilerMode = _settings.LiveMapSpoilerMode;
         Live.MapView.PropertyChanged += OnLiveMapPreferenceChanged;
+        AdoptStartWithGame();
 
         await FillInMissingPathsAsync();
         await ApplySettingsAsync();
@@ -828,7 +834,8 @@ public sealed partial class MainViewModel : ObservableObject, IBusyGuard
                 _liveMeadow,
                 _icons,
                 _currentMods,
-                _liveConfigs);
+                _liveConfigs,
+                AutoSyncSlots);
         }
 
         if (SelectedLibraryEntry is { } entry)
@@ -3977,6 +3984,21 @@ public sealed partial class MainViewModel : ObservableObject, IBusyGuard
             }
         }
 
+        _autoSync = null;
+        if (_copyService is { } forSync)
+        {
+            try
+            {
+                _autoSync = new SlotAutoSync(forSync, SlotAutoSync.DefaultStatePathFor(savePath));
+            }
+            catch (Exception)
+            {
+                // Without it every switch reads as off and nothing is synced.
+            }
+        }
+
+        ApplyAutoSyncStatus();
+
         _modSync = null;
         if (_backupService is { } forMods)
         {
@@ -4422,6 +4444,25 @@ public sealed partial class MainViewModel : ObservableObject, IBusyGuard
             var poll = await Task.Run(() =>
             {
                 bool running = detector.IsGameRunning(out _);
+                bool synced = false;
+
+                // Before recent save history looks, so a synced file is captured as it now is.
+                if (_autoSync is { } autoSync && Volatile.Read(ref _busyDepth) == 0)
+                {
+                    try
+                    {
+                        synced = autoSync.Check(token);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        throw;
+                    }
+                    catch (Exception)
+                    {
+                        // Each slot reports its own failure. This only guards the poll itself.
+                    }
+                }
+
                 LiveHistoryView? recent = null;
                 string recentStatus = "";
 
@@ -4459,7 +4500,7 @@ public sealed partial class MainViewModel : ObservableObject, IBusyGuard
                     _liveHistory?.Reset();
                 }
 
-                return (Running: running, Recent: recent, RecentStatus: recentStatus);
+                return (Running: running, Recent: recent, RecentStatus: recentStatus, Synced: synced);
             }, token).ConfigureAwait(false);
 
             if (token.IsCancellationRequested)
@@ -4473,7 +4514,8 @@ public sealed partial class MainViewModel : ObservableObject, IBusyGuard
                     ? "Rain World is running - close it before backing up or restoring"
                     : "Rain World is closed",
                 poll.Recent,
-                poll.RecentStatus);
+                poll.RecentStatus,
+                poll.Synced);
         }
         catch (OperationCanceledException)
         {
@@ -4493,10 +4535,17 @@ public sealed partial class MainViewModel : ObservableObject, IBusyGuard
         bool running,
         string status,
         LiveHistoryView? recent,
-        string recentStatus)
+        string recentStatus,
+        bool synced = false)
     {
         void Apply()
         {
+            ApplyAutoSyncStatus();
+            if (synced && !IsBusy && _backupService is not null)
+            {
+                _ = ReloadAsync(preserveVerification: true);
+            }
+
             string? selectedHistoryId = SelectedLiveHistory?.Id;
             IsGameRunning = running;
             GameStatusText = status;
@@ -4532,6 +4581,167 @@ public sealed partial class MainViewModel : ObservableObject, IBusyGuard
         catch (InvalidOperationException)
         {
             // The dispatcher finished shutting down between the check and the post.
+        }
+    }
+
+    /// <summary>One per slot, slot 1 first. The live view's slot rows bind to these.</summary>
+    public IReadOnlyList<SlotAutoSyncViewModel> AutoSyncSlots { get; }
+
+    private void SetAutoSync(int slot, bool enabled)
+    {
+        // Posted, so the switch can be set back after its own binding update has finished.
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is null)
+        {
+            _ = SetAutoSyncAsync(slot, enabled);
+        }
+        else
+        {
+            dispatcher.BeginInvoke(() => _ = SetAutoSyncAsync(slot, enabled));
+        }
+    }
+
+    private async Task SetAutoSyncAsync(int slot, bool enabled)
+    {
+        string? problem = null;
+        Exception? failure = null;
+
+        try
+        {
+            if (_autoSync is not { } sync)
+            {
+                return;
+            }
+
+            if (!enabled)
+            {
+                sync.SetEnabled(slot, false);
+                return;
+            }
+
+            if (sync.IsEnabled(slot))
+            {
+                return;
+            }
+
+            if (IsBusy)
+            {
+                problem = "Autosync was not turned on, because another action is still running.";
+                return;
+            }
+
+            SlotAutoSyncStart plan;
+            BeginBusy("Autosync", "Reading both saves");
+            try
+            {
+                plan = await Task.Run(() => sync.PlanStart(slot));
+            }
+            finally
+            {
+                EndBusy();
+            }
+
+            SlotAutoSync.SyncDirection keep = plan.Suggested;
+            if (plan.NeedsChoice)
+            {
+                var dialog = new AutoSyncStartDialog(plan, _icons);
+                if (ShowDialog(dialog) != true)
+                {
+                    return;
+                }
+
+                keep = dialog.ChosenDirection;
+            }
+
+            bool wrote = false;
+            SlotAutoSyncStatus status;
+            BeginBusy("Turning on Autosync", "Taking a backup");
+            try
+            {
+                status = await Task.Run(() => sync.Start(plan, keep, out wrote));
+            }
+            finally
+            {
+                EndBusy();
+            }
+
+            if (wrote)
+            {
+                await ReloadAsync(preserveVerification: true);
+            }
+
+            if (status.State == SlotAutoSyncState.Failed)
+            {
+                problem = status.Text;
+            }
+        }
+        catch (Exception ex)
+        {
+            problem = enabled ? "Autosync could not be turned on." : "Autosync could not be turned off.";
+            failure = ex;
+        }
+        finally
+        {
+            ApplyAutoSyncStatus();
+        }
+
+        if (problem is not null)
+        {
+            Report(problem, failure);
+        }
+    }
+
+    // Runs on a worker while the Game Hook holds the game just before it loads this slot.
+    private LiveSaveSyncResult SyncSlotForGame(int slot, CancellationToken ct)
+    {
+        if (_autoSync is not { } sync)
+        {
+            return new LiveSaveSyncResult { Message = "Autosync is not available." };
+        }
+
+        if (Volatile.Read(ref _busyDepth) != 0)
+        {
+            return new LiveSaveSyncResult { Message = "Companion was busy, so the save loaded as it was." };
+        }
+
+        SlotAutoSyncStatus status = sync.SyncNow(slot, out bool wrote, ct);
+        ApplyGameSync(wrote);
+        return new LiveSaveSyncResult { Wrote = wrote, Message = status.Text.Length > 0 ? status.Text : "Autosync is off." };
+    }
+
+    private void ApplyGameSync(bool wrote)
+    {
+        void Apply()
+        {
+            ApplyAutoSyncStatus();
+            if (wrote && !IsBusy && _backupService is not null)
+            {
+                _ = ReloadAsync(preserveVerification: true);
+            }
+        }
+
+        var dispatcher = Application.Current?.Dispatcher;
+        try
+        {
+            if (dispatcher is not null && !dispatcher.HasShutdownStarted && !dispatcher.HasShutdownFinished)
+            {
+                dispatcher.BeginInvoke(Apply);
+            }
+        }
+        catch (InvalidOperationException)
+        {
+            // The dispatcher finished shutting down between the check and the post.
+        }
+    }
+
+    private void ApplyAutoSyncStatus()
+    {
+        foreach (SlotAutoSyncViewModel item in AutoSyncSlots)
+        {
+            SlotAutoSync? sync = _autoSync;
+            item.Apply(
+                sync?.IsEnabled(item.Slot) ?? false,
+                sync?.StatusFor(item.Slot) ?? new SlotAutoSyncStatus(item.Slot, SlotAutoSyncState.Off, ""));
         }
     }
 

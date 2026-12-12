@@ -5,9 +5,11 @@ using System.Threading;
 using System.Windows;
 using System.Windows.Threading;
 using System.Windows.Input;
+using RainWorldCompanion.Core.Live;
 using RainWorldCompanion.Core.Settings;
 using RainWorldCompanion.Core.System;
 using RainWorldCompanion.Core.Updates;
+using RainWorldCompanion.LiveProtocol;
 using RainWorldCompanion.Services;
 using RainWorldCompanion.Theming;
 using RainWorldCompanion.ViewModels;
@@ -17,7 +19,6 @@ namespace RainWorldCompanion;
 /// <summary>Composition root. Services are constructed by hand and handed to the view model.</summary>
 public partial class App : Application
 {
-    private const string SingleInstanceMutexName = @"Local\RainWorldCompanion.SingleInstance";
 
     private Mutex? _singleInstance;
 
@@ -41,9 +42,18 @@ public partial class App : Application
 
         // Two windows can start a restore within the same second, both writing into the same save
         // folder and the same backup store.
-        _singleInstance = new Mutex(initiallyOwned: true, SingleInstanceMutexName, out var isOnlyInstance);
+        bool startedByGame = GameAutostart.ConsumeStartedByGame(ProtocolInfo.DiscoveryDirectory, DateTime.UtcNow);
+
+        _singleInstance = new Mutex(initiallyOwned: true, ProtocolInfo.SingleInstanceMutexName, out var isOnlyInstance);
         if (!isOnlyInstance)
         {
+            // The Game Hook asked for a copy that is already open, so there is nobody to tell.
+            if (startedByGame)
+            {
+                Shutdown();
+                return;
+            }
+
             MessageBox.Show(
                 AppInfo.DisplayName + " is already running. Use the window that is already open.",
                 AppInfo.DisplayName,
@@ -93,6 +103,11 @@ public partial class App : Application
 
         var window = new MainWindow { DataContext = viewModel };
         window.ApplyStartupGeometry(startup);
+        if (startedByGame)
+        {
+            window.StartMinimized();
+        }
+
         MainWindow = window;
         InputManager.Current.PreProcessInput += OnDeveloperShortcut;
         window.Show();

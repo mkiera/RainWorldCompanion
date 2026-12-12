@@ -1531,17 +1531,25 @@
                     BorderBrush="{DynamicResource Brush.Border}"
                     SnapsToDevicePixels="True">
                 <StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,9">
-                        <Border Width="24" Height="24" CornerRadius="4"
-                                Background="{DynamicResource Brush.PanelAlt}"
-                                BorderBrush="{DynamicResource Brush.BorderStrong}"
-                                BorderThickness="1">
-                            <TextBlock Text="{Binding NumberText}" FontSize="12" FontWeight="SemiBold"
-                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                        <TextBlock Text="{Binding HeaderText}" Style="{StaticResource Text.Title}"
-                                   Margin="9,0,0,0" VerticalAlignment="Center" />
-                    </StackPanel>
+                    <DockPanel Margin="0,0,0,9">
+                        <CheckBox DockPanel.Dock="Right" VerticalAlignment="Center"
+                                  Content="Autosync"
+                                  IsChecked="{Binding AutoSync.IsEnabled, Mode=TwoWay}"
+                                  Visibility="{Binding HasAutoSync, Converter={StaticResource BoolToVis}}"
+                                  ToolTip="Each time the game saves this slot, copy the save to its other file, so local play and Rain Meadow play continue from the same place. When the two files differ, you first pick which one to keep. A backup is taken before every copy."
+                                  AutomationProperties.Name="{Binding HeaderText, StringFormat='Autosync {0}'}" />
+                        <StackPanel Orientation="Horizontal">
+                            <Border Width="24" Height="24" CornerRadius="4"
+                                    Background="{DynamicResource Brush.PanelAlt}"
+                                    BorderBrush="{DynamicResource Brush.BorderStrong}"
+                                    BorderThickness="1">
+                                <TextBlock Text="{Binding NumberText}" FontSize="12" FontWeight="SemiBold"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <TextBlock Text="{Binding HeaderText}" Style="{StaticResource Text.Title}"
+                                       Margin="9,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </DockPanel>
 
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -1561,6 +1569,20 @@
                                           Content="{Binding Online}"
                                           ContentTemplate="{StaticResource SlotPairSideTemplate}" />
                     </Grid>
+
+                    <TextBlock Margin="0,8,0,0" TextWrapping="Wrap"
+                               Text="{Binding AutoSync.StatusText}"
+                               Visibility="{Binding AutoSync.HasStatus, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Muted}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding AutoSync.IsProblem}" Value="True">
+                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Warn}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
                 </StackPanel>
             </Border>
             </GroupBox>
@@ -2890,7 +2912,64 @@
 
         <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Left"
                     Margin="16,6,16,8">
-            <Button Command="{Binding OpenLiveFeaturesCommand}" Style="{StaticResource Button.Small}"
+            <StackPanel.Resources>
+                <Style x:Key="IndicatorPart" TargetType="Button">
+                    <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+                    <Setter Property="Cursor" Value="Hand" />
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="Button">
+                                <Border x:Name="Root" Background="Transparent" Padding="10,4" MinHeight="24" CornerRadius="3">
+                                    <ContentPresenter VerticalAlignment="Center" />
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Root" Property="Background" Value="{DynamicResource Brush.PanelAlt}" />
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+                <Style x:Key="IndicatorSwitch" TargetType="CheckBox">
+                    <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+                    <Setter Property="FontSize" Value="11" />
+                    <Setter Property="Cursor" Value="Hand" />
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="CheckBox">
+                                <Border x:Name="Root" Background="Transparent" Padding="10,4" MinHeight="24" CornerRadius="3">
+                                    <StackPanel Orientation="Horizontal">
+                                        <ContentPresenter VerticalAlignment="Center" />
+                                        <Border x:Name="Track" Width="26" Height="14" CornerRadius="7" Margin="8,0,0,0"
+                                                VerticalAlignment="Center"
+                                                Background="{DynamicResource Brush.BorderStrong}">
+                                            <Ellipse x:Name="Thumb" Width="10" Height="10" Margin="2,0"
+                                                     HorizontalAlignment="Left"
+                                                     Fill="{DynamicResource Brush.Panel}" />
+                                        </Border>
+                                    </StackPanel>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsChecked" Value="True">
+                                        <Setter TargetName="Track" Property="Background" Value="{DynamicResource Brush.Accent}" />
+                                        <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right" />
+                                        <Setter TargetName="Thumb" Property="Fill" Value="{DynamicResource Brush.AccentText}" />
+                                    </Trigger>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Root" Property="Background" Value="{DynamicResource Brush.PanelAlt}" />
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </StackPanel.Resources>
+            <Border CornerRadius="4" BorderThickness="1" SnapsToDevicePixels="True"
+                    BorderBrush="{DynamicResource Brush.BorderStrong}"
+                    Background="{DynamicResource Brush.Panel}">
+            <StackPanel Orientation="Horizontal">
+            <Button Command="{Binding OpenLiveFeaturesCommand}" Style="{StaticResource IndicatorPart}"
                     AutomationProperties.Name="Companion Game Hook status" ToolTip="{Binding Live.SetupText}">
                 <StackPanel Orientation="Horizontal">
                     <Ellipse Width="7" Height="7" Margin="0,0,7,0" VerticalAlignment="Center">
@@ -2908,6 +2987,15 @@
                     <TextBlock Text="{Binding Live.IndicatorText}" FontSize="11" />
                 </StackPanel>
             </Button>
+            <Border Width="1" Background="{DynamicResource Brush.BorderStrong}"
+                    Visibility="{Binding Live.Installed, Converter={StaticResource BoolToVis}}" />
+            <CheckBox Style="{StaticResource IndicatorSwitch}" Content="Start with Rain World"
+                      IsChecked="{Binding StartWithGame, Mode=TwoWay}"
+                      Visibility="{Binding Live.Installed, Converter={StaticResource BoolToVis}}"
+                      AutomationProperties.Name="Start Companion with Rain World"
+                      ToolTip="When Rain World starts, Companion Game Hook opens RainWorld Companion minimized, so Recent saves and Autosync work without opening it first." />
+            </StackPanel>
+            </Border>
             <Button x:Name="DeveloperMenuButton" Content="Dev"
                     Command="{Binding OpenDeveloperWindowCommand}"
                     Style="{StaticResource Button.Tiny}" Margin="6,0,0,0"

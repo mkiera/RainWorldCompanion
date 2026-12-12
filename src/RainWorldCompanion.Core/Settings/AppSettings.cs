@@ -28,6 +28,8 @@ public sealed class AppSettings
 
     public bool LiveMapSpoilerMode { get; set; } = true;
 
+    public bool StartWithGame { get; set; } = true;
+
     public string LogStreamingDestinationPath { get; set; } = "";
     public bool AutomaticDeepTraceEnabled { get; set; } = true;
 
@@ -92,6 +94,7 @@ public sealed class AppSettings
         CompanionModInstallRequestedPath = CompanionModInstallRequestedPath,
         CompanionGameHookAutomaticSetup = CompanionGameHookAutomaticSetup,
         LiveMapSpoilerMode = LiveMapSpoilerMode,
+        StartWithGame = StartWithGame,
         LogStreamingDestinationPath = LogStreamingDestinationPath,
         AutomaticDeepTraceEnabled = AutomaticDeepTraceEnabled,
         UpdateChannel = UpdateChannel,
