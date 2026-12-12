@@ -2599,6 +2599,44 @@
                                     </TextBlock.Style>
                                 </TextBlock>
 
+                                <!-- The slot the game opens on its next start. Disabled while the game
+                                     runs, because the game rewrites its options file when it closes. -->
+                                <StackPanel Grid.Column="1"
+                                            Orientation="Horizontal"
+                                            Margin="12,3,0,0"
+                                            VerticalAlignment="Top"
+                                            IsEnabled="{Binding CanSwitchActiveSlot}"
+                                            ToolTip="The slot Rain World opens the next time it starts."
+                                            ToolTipService.ShowOnDisabled="True"
+                                            Visibility="{Binding Detail.IsLive, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Text="ACTIVE SLOT"
+                                               Style="{StaticResource Text.SectionLabel}"
+                                               VerticalAlignment="Center" Margin="0,0,10,0" />
+                                    <Border CornerRadius="4" BorderThickness="1"
+                                            BorderBrush="{DynamicResource Brush.Border}"
+                                            Background="{DynamicResource Brush.PanelAlt}"
+                                            Padding="2"
+                                            SnapsToDevicePixels="True">
+                                        <ItemsControl ItemsSource="{Binding ActiveSlotChoices}"
+                                                      Focusable="False">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <StackPanel Orientation="Horizontal" />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <RadioButton Content="{Binding Label}"
+                                                                 GroupName="ActiveSlot"
+                                                                 IsChecked="{Binding IsActive, Mode=TwoWay}"
+                                                                 Style="{StaticResource Segment.Local}"
+                                                                 AutomationProperties.Name="{Binding AutomationName}" />
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </Border>
+                                </StackPanel>
+
                                 <!-- The same corner for a library save, which the sweep checks the
                                      same way it checks a backup. -->
                                 <TextBlock Grid.Column="1"

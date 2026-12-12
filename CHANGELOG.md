@@ -13,6 +13,9 @@ worded as things ended up. The pre-release sections stay for their tags.
 
 ## Unreleased
 
+- The Live save panel has an Active slot picker that sets which save slot
+  Rain World opens on its next start, without opening the game first.
+
 ## 1.4.3-beta.1 - 2026-12-06
 
 - The Meadow window closes by itself once the game it started to join a lobby

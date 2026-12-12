@@ -282,6 +282,7 @@ public sealed partial class MainViewModel : ObservableObject, IBusyGuard
     [NotifyCanExecuteChangedFor(nameof(ImportSettingsCommand))]
     [NotifyCanExecuteChangedFor(nameof(DeleteSettingsCommand))]
     [NotifyPropertyChangedFor(nameof(IsCurrentPageReady))]
+    [NotifyPropertyChangedFor(nameof(CanSwitchActiveSlot))]
     private bool isGameRunning;
 
     [ObservableProperty]
@@ -322,6 +323,7 @@ public sealed partial class MainViewModel : ObservableObject, IBusyGuard
     [NotifyCanExecuteChangedFor(nameof(ImportSettingsCommand))]
     [NotifyCanExecuteChangedFor(nameof(ExportSettingsCommand))]
     [NotifyCanExecuteChangedFor(nameof(DeleteSettingsCommand))]
+    [NotifyPropertyChangedFor(nameof(CanSwitchActiveSlot))]
     private bool isBusy;
 
     [ObservableProperty]
@@ -4071,6 +4073,8 @@ public sealed partial class MainViewModel : ObservableObject, IBusyGuard
             SelectedLiveHistory = null;
             IsLiveSelected = false;
             Detail = null;
+            ShowActiveSlot(null);
+            OnPropertyChanged(nameof(CanSwitchActiveSlot));
             RaiseListStates();
             return;
         }
@@ -4113,6 +4117,7 @@ public sealed partial class MainViewModel : ObservableObject, IBusyGuard
 
                 // The "now" side of every mod comparison the app makes.
                 var mods = CurrentModsReader.Read(service.SaveRoot, _settings.GameInstallPath);
+                int? activeSlot = OptionsFile.Read(service.SaveRoot).SaveSlot;
 
                 ModConfigScan scan = ModConfigReader.Read(service.SaveRoot);
                 var configs = new ModConfigSet
@@ -4129,12 +4134,14 @@ public sealed partial class MainViewModel : ObservableObject, IBusyGuard
                         .ToList(),
                 };
 
-                return (Slots: slots, Snapshots: snapshots, Entries: entries, Recent: recent, measured.Size, measured.Count, LiveMeadow: liveMeadow, BackupMeadow: backupMeadow, Meadow: meadow, Mods: mods, Configs: configs);
+                return (Slots: slots, Snapshots: snapshots, Entries: entries, Recent: recent, measured.Size, measured.Count, LiveMeadow: liveMeadow, BackupMeadow: backupMeadow, Meadow: meadow, Mods: mods, Configs: configs, ActiveSlot: activeSlot);
             });
 
             _meadow = data.Meadow;
             MeadowNeedsSetup = MeadowReadiness.From(data.Mods).Step != MeadowStep.Ready;
             _currentMods = data.Mods;
+            ShowActiveSlot(data.ActiveSlot);
+            OnPropertyChanged(nameof(CanSwitchActiveSlot));
             _liveConfigs = data.Configs;
             _liveSlotData = data.Slots;
             _liveSizeBytes = data.Size;
