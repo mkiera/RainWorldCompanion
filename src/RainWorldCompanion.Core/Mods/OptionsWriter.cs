@@ -40,6 +40,20 @@ public static class OptionsWriter
         return container.WithValue(OptionsFile.ContainerKey, edited).ToBytes();
     }
 
+    /// <summary>Changes only the SaveSlot record, so every other setting keeps its bytes.</summary>
+    public static byte[] SetSaveSlot(byte[] optionsBytes, int slot)
+    {
+        ContainerText container = ContainerText.Load(optionsBytes);
+        string blob = container.GetValue(OptionsFile.ContainerKey);
+
+        string edited = DelimitedFields.Options.SetValue(
+            blob,
+            OptionsFile.SaveSlotKey,
+            slot.ToString(CultureInfo.InvariantCulture));
+
+        return container.WithValue(OptionsFile.ContainerKey, edited).ToBytes();
+    }
+
     // The game writes this list in its own order, which is not load order. Keeping that order means
     // a rewrite that turns one mod on moves one line rather than all of them.
     private static List<string> KeepStoredOrder(string stored, IReadOnlyList<string> enabledIds)

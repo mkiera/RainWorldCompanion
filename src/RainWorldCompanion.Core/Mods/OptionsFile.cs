@@ -1,5 +1,7 @@
 // RainWorldCompanion.Core.System exists in this assembly, so a using written inside the namespace
 // body would bind "System" to that namespace instead of the BCL root.
+using System.Globalization;
+
 using RainWorldCompanion.Core.Saves;
 
 namespace RainWorldCompanion.Core.Mods;
@@ -9,12 +11,15 @@ namespace RainWorldCompanion.Core.Mods;
 /// <param name="EnabledModIds">Mod ids in the order the game wrote them, which is not load order.</param>
 /// <param name="LoadOrder">Id to load order position, lower loading earlier. Returned as the game
 /// holds it, so it still carries entries for mods that have since been turned off.</param>
+/// <param name="SaveSlot">The game's zero-based slot number: 0 is sav, 1 is sav2. Negative while
+/// Expedition has its own slot open. Null when the file holds no readable SaveSlot record.</param>
 public sealed record OptionsRead(
     bool Read,
     string? Problem,
     IReadOnlyList<string> EnabledModIds,
     IReadOnlyDictionary<string, int> LoadOrder,
-    string? LastGameVersion)
+    string? LastGameVersion,
+    int? SaveSlot = null)
 {
     public static OptionsRead Failed(string problem) => new(
         false,
@@ -44,6 +49,10 @@ public static class OptionsFile
     public const string ModLoadOrderKey = "ModLoadOrder";
 
     public const string LastGameVersionKey = "LastGameVersion";
+
+    /// <summary>Which slot the game opens. Options.ToString writes it and Options.FromString reads it
+    /// at startup, so a change made while the game is closed takes effect on its next start.</summary>
+    public const string SaveSlotKey = "SaveSlot";
 
     /// <summary>Internal rather than private because <see cref="OptionsWriter"/> splices the same
     /// stream these split, and the two must never drift apart.</summary>
@@ -116,10 +125,12 @@ public static class OptionsFile
         var enabled = new List<string>();
         var loadOrder = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         string? gameVersion = null;
+        int? saveSlot = null;
 
         bool sawEnabled = false;
         bool sawLoadOrder = false;
         bool sawGameVersion = false;
+        bool sawSaveSlot = false;
 
         foreach (string record in blob.Split(RecordSeparator, StringSplitOptions.None))
         {
@@ -154,12 +165,19 @@ public static class OptionsFile
                     sawGameVersion = true;
                     gameVersion = value.Trim().Length == 0 ? null : value.Trim();
                     break;
+
+                case SaveSlotKey when !sawSaveSlot:
+                    sawSaveSlot = true;
+                    saveSlot = int.TryParse(value.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int slot)
+                        ? slot
+                        : null;
+                    break;
             }
         }
 
         // No EnabledMods key means a vanilla install: the game omits it rather than writing an empty
         // one, so that is an answer rather than a failure to find one.
-        return new OptionsRead(true, null, enabled, loadOrder, gameVersion);
+        return new OptionsRead(true, null, enabled, loadOrder, gameVersion, saveSlot);
     }
 
     private static void ReadIds(string value, List<string> into)
