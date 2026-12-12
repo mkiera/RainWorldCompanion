@@ -13,6 +13,8 @@ worded as things ended up. The pre-release sections stay for their tags.
 
 ## Unreleased
 
+## 1.5.0-beta.1 - 2026-12-12
+
 - Each slot in the Rain Meadow section has an Autosync switch. While Companion
   is open, every new save in that slot is copied to its other file, with a
   backup first, so local and online play continue from the same place. When
