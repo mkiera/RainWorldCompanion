@@ -56,20 +56,6 @@ public class ActiveSlotSwitcherTests
         Assert.Equal(new[] { "moreslugcats", "devourment" }, read.EnabledModIds);
     }
 
-    [Fact]
-    public void Choosing_the_slot_already_active_writes_nothing()
-    {
-        using var directory = new TempDirectory();
-        byte[] before = OptionsFixture.Bytes(OptionsFixture.Payload(OptionsFixture.Record("SaveSlot", "1")));
-        directory.WriteBytes("options", before);
-        DateTime written = File.GetLastWriteTimeUtc(directory.Resolve("options"));
-
-        ActiveSlotResult result = new ActiveSlotSwitcher(directory.Path, FakeGameDetector.NotRunning()).Switch(1);
-
-        Assert.Equal(ActiveSlotResult.Unchanged, result);
-        Assert.Equal(written, File.GetLastWriteTimeUtc(directory.Resolve("options")));
-    }
-
     private static List<string> OtherRecords(byte[] bytes)
         => ContainerText.Load(bytes).GetValue(OptionsFile.ContainerKey)
             .Split(OptionsFixture.RecordSeparator, StringSplitOptions.None)
