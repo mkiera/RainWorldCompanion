@@ -22,6 +22,11 @@
         FontSize="13">
 
     <Window.Resources>
+        <Style x:Key="ModRowContainer" TargetType="ContentPresenter">
+            <Setter Property="Visibility" Value="{Binding MatchesSearch, Converter={StaticResource BoolToVis}}" />
+            <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+        </Style>
+
         <!-- The tick is the mod's state, not a request to change it, so a row nothing is doing
              anything to still shows where it stands. -->
         <DataTemplate x:Key="ModToggleRow">
@@ -180,13 +185,15 @@
                                        Foreground="{DynamicResource Brush.Warn}" />
                             <TextBlock Text="Subscribe in Steam, then press Refresh to pick them up."
                                        Style="{StaticResource Text.Muted}" TextWrapping="Wrap" />
-                            <ItemsControl ItemsSource="{Binding VisibleMissing}" ItemTemplate="{StaticResource ModToggleRow}"
+                            <ItemsControl ItemsSource="{Binding Missing}" ItemTemplate="{StaticResource ModToggleRow}"
+                                          ItemContainerStyle="{StaticResource ModRowContainer}"
                                           Margin="0,2,0,0" />
                         </StackPanel>
 
                         <TextBlock Text="{Binding ModsHeader}" FontWeight="SemiBold"
                                    Foreground="{DynamicResource Brush.TextMuted}" />
-                        <ItemsControl ItemsSource="{Binding VisibleMods}" ItemTemplate="{StaticResource ModToggleRow}"
+                        <ItemsControl ItemsSource="{Binding Mods}" ItemTemplate="{StaticResource ModToggleRow}"
+                                      ItemContainerStyle="{StaticResource ModRowContainer}"
                                       Margin="0,2,0,0" />
                     </StackPanel>
                 </ScrollViewer>

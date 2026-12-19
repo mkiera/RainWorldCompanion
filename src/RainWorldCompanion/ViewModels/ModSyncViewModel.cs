@@ -36,6 +36,9 @@ public sealed partial class ModSyncRowViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(AccessibleName))]
     private bool wanted;
 
+    [ObservableProperty]
+    private bool matchesSearch = true;
+
     public string Name => _row.Name;
 
     public string Id => _row.Id;
@@ -167,10 +170,6 @@ public sealed partial class ModSyncViewModel : ObservableObject
     [ObservableProperty]
     private string searchText = "";
 
-    public IReadOnlyList<ModSyncRowViewModel> VisibleMods { get; private set; } = [];
-
-    public IReadOnlyList<ModSyncRowViewModel> VisibleMissing { get; private set; } = [];
-
     public ObservableCollection<ModListProfileViewModel> Profiles { get; } = new();
 
     public ObservableCollection<ModListHistoryViewModel> History { get; } = new();
@@ -265,27 +264,36 @@ public sealed partial class ModSyncViewModel : ObservableObject
     // play the save that is about to be replaced.
     public bool OfferLaunch { get; init; } = true;
 
-    public bool HasMissing => VisibleMissing.Count > 0;
+    public bool HasMissing => Missing.Any(row => row.MatchesSearch);
 
-    public string MissingHeader => $"Not installed ({VisibleMissing.Count})";
+    public string MissingHeader => $"Not installed ({Missing.Count(row => row.MatchesSearch)})";
 
-    public string ModsHeader => VisibleMods.Count > 0 || string.IsNullOrWhiteSpace(SearchText)
-        ? $"Installed ({VisibleMods.Count})"
-        : HasMissing ? "" : "No matching mods.";
+    public string ModsHeader
+    {
+        get
+        {
+            int count = Mods.Count(row => row.MatchesSearch);
+            if (count == 0 && !string.IsNullOrWhiteSpace(SearchText))
+            {
+                return HasMissing ? "" : "No matching mods.";
+            }
+
+            return $"Installed ({count})";
+        }
+    }
 
     partial void OnSearchTextChanged(string value) => ShowMatching();
 
     private void ShowMatching()
     {
         string search = SearchText.Trim();
-        bool Matches(ModSyncRowViewModel row) =>
-            row.Name.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-            row.Id.Contains(search, StringComparison.OrdinalIgnoreCase);
+        // Replacing the rows on each keystroke drops their checkboxes from the WPF automation tree.
+        foreach (ModSyncRowViewModel row in Mods.Concat(Missing))
+        {
+            row.MatchesSearch = row.Name.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                                row.Id.Contains(search, StringComparison.OrdinalIgnoreCase);
+        }
 
-        VisibleMods = Mods.Where(Matches).ToList();
-        VisibleMissing = Missing.Where(Matches).ToList();
-        OnPropertyChanged(nameof(VisibleMods));
-        OnPropertyChanged(nameof(VisibleMissing));
         OnPropertyChanged(nameof(HasMissing));
         OnPropertyChanged(nameof(MissingHeader));
         OnPropertyChanged(nameof(ModsHeader));
