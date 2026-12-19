@@ -36,6 +36,9 @@ public sealed partial class ModSyncRowViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(AccessibleName))]
     private bool wanted;
 
+    [ObservableProperty]
+    private bool matchesSearch = true;
+
     public string Name => _row.Name;
 
     public string Id => _row.Id;
@@ -164,6 +167,9 @@ public sealed partial class ModSyncViewModel : ObservableObject
 
     public ObservableCollection<ModSyncRowViewModel> Missing { get; } = new();
 
+    [ObservableProperty]
+    private string searchText = "";
+
     public ObservableCollection<ModListProfileViewModel> Profiles { get; } = new();
 
     public ObservableCollection<ModListHistoryViewModel> History { get; } = new();
@@ -258,11 +264,40 @@ public sealed partial class ModSyncViewModel : ObservableObject
     // play the save that is about to be replaced.
     public bool OfferLaunch { get; init; } = true;
 
-    public bool HasMissing => Missing.Count > 0;
+    public bool HasMissing => Missing.Any(row => row.MatchesSearch);
 
-    public string MissingHeader => $"Not installed ({Missing.Count})";
+    public string MissingHeader => $"Not installed ({Missing.Count(row => row.MatchesSearch)})";
 
-    public string ModsHeader => $"Installed ({Mods.Count})";
+    public string ModsHeader
+    {
+        get
+        {
+            int count = Mods.Count(row => row.MatchesSearch);
+            if (count == 0 && !string.IsNullOrWhiteSpace(SearchText))
+            {
+                return HasMissing ? "" : "No matching mods.";
+            }
+
+            return $"Installed ({count})";
+        }
+    }
+
+    partial void OnSearchTextChanged(string value) => ShowMatching();
+
+    private void ShowMatching()
+    {
+        string search = SearchText.Trim();
+        // Replacing the rows on each keystroke drops their checkboxes from the WPF automation tree.
+        foreach (ModSyncRowViewModel row in Mods.Concat(Missing))
+        {
+            row.MatchesSearch = row.Name.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                                row.Id.Contains(search, StringComparison.OrdinalIgnoreCase);
+        }
+
+        OnPropertyChanged(nameof(HasMissing));
+        OnPropertyChanged(nameof(MissingHeader));
+        OnPropertyChanged(nameof(ModsHeader));
+    }
 
     public bool IsMatchingASave => _recorded is not null;
 
@@ -299,6 +334,7 @@ public sealed partial class ModSyncViewModel : ObservableObject
 
     public void Match(ModListSnapshot? recorded, string? sourceName)
     {
+        SearchText = "";
         _recorded = recorded;
         _imported = null;
         SuggestedProfileName = "";
@@ -336,6 +372,7 @@ public sealed partial class ModSyncViewModel : ObservableObject
             ModListSnapshot imported = _service.ImportList(path);
             string name = Path.GetFileNameWithoutExtension(path);
 
+            SearchText = "";
             _recorded = imported;
             _imported = imported;
             SuggestedProfileName = name;
@@ -492,6 +529,7 @@ public sealed partial class ModSyncViewModel : ObservableObject
 
     private void LoadPreview(ModListSnapshot snapshot, string source, string matchButton, string applyReason)
     {
+        SearchText = "";
         _recorded = snapshot;
         _imported = null;
         SuggestedProfileName = "";
@@ -744,9 +782,7 @@ public sealed partial class ModSyncViewModel : ObservableObject
 
     private void RaiseListStates()
     {
-        OnPropertyChanged(nameof(HasMissing));
-        OnPropertyChanged(nameof(MissingHeader));
-        OnPropertyChanged(nameof(ModsHeader));
+        ShowMatching();
         OnPropertyChanged(nameof(HasProblem));
         OnPropertyChanged(nameof(HasResult));
         OnPropertyChanged(nameof(IsMatchingASave));
