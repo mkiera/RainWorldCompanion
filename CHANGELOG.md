@@ -13,6 +13,9 @@ worded as things ended up. The pre-release sections stay for their tags.
 
 ## Unreleased
 
+- When Rain World is closed, the status at the top left is a Launch Rain World
+  button that starts the game through Steam.
+
 ## 1.5.0 - 2026-12-19
 
 - Each slot in the Rain Meadow section has an Autosync switch. While Companion

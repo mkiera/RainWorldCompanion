@@ -288,10 +288,22 @@ public sealed partial class MainViewModel : ObservableObject, IBusyGuard
     [NotifyCanExecuteChangedFor(nameof(DeleteSettingsCommand))]
     [NotifyPropertyChangedFor(nameof(IsCurrentPageReady))]
     [NotifyPropertyChangedFor(nameof(CanSwitchActiveSlot))]
+    [NotifyPropertyChangedFor(nameof(CanLaunchGame))]
     private bool isGameRunning;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanLaunchGame))]
     private string gameStatusText = "Checking whether Rain World is running";
+
+    private const string GameClosedStatus = "Rain World is closed";
+
+    /// <summary>True only after a check found the game closed, not while checking or after a failed check.</summary>
+    public bool CanLaunchGame => !IsGameRunning && GameStatusText == GameClosedStatus;
+
+    [RelayCommand]
+    private void LaunchGame() => WorkshopLink.Open(
+        ModSyncViewModel.SteamRunUrl,
+        problem => Report("Rain World could not be started through Steam.", new InvalidOperationException(problem)));
 
     [ObservableProperty]
     private string liveHistoryStatusText = "";
@@ -4512,7 +4524,7 @@ public sealed partial class MainViewModel : ObservableObject, IBusyGuard
                 poll.Running,
                 poll.Running
                     ? "Rain World is running - close it before backing up or restoring"
-                    : "Rain World is closed",
+                    : GameClosedStatus,
                 poll.Recent,
                 poll.RecentStatus,
                 poll.Synced);
