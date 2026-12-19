@@ -24,6 +24,8 @@ worded as things ended up. The pre-release sections stay for their tags.
 - Companion Game Hook 1.0.16 opens RainWorld Companion, minimized, when Rain
   World starts, so Recent saves and Autosync work without opening it first.
   The switch beside the Game Hook indicator turns this off.
+- When Rain World is closed, the status at the top left is a Launch Rain World
+  button that starts the game through Steam.
 - The Live save panel has an Active slot picker that sets which save slot
   Rain World opens on its next start, without opening the game first.
 - The Meadow window closes by itself once the game it started to join a lobby

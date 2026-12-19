@@ -2144,7 +2144,8 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
-                    <Border Grid.Column="0" HorizontalAlignment="Left" CornerRadius="3" Padding="10,5" VerticalAlignment="Center">
+                    <Border Grid.Column="0" HorizontalAlignment="Left" CornerRadius="3" Padding="10,5" VerticalAlignment="Center"
+                            Visibility="{Binding CanLaunchGame, Converter={StaticResource NotBoolToVis}}">
                         <Border.Style>
                             <Style TargetType="Border">
                                 <Setter Property="Background" Value="{DynamicResource Brush.OkSoft}" />
@@ -2187,6 +2188,27 @@
                             </TextBlock>
                         </DockPanel>
                     </Border>
+
+                    <Button Grid.Column="0" HorizontalAlignment="Left" Padding="10,5"
+                            Command="{Binding LaunchGameCommand}"
+                            Visibility="{Binding CanLaunchGame, Converter={StaticResource BoolToVis}}"
+                            ToolTip="Rain World is closed. Start it through Steam."
+                            AutomationProperties.Name="Launch Rain World">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource Button.Base}">
+                                <Setter Property="Background" Value="{DynamicResource Brush.OkSoft}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Ok}" />
+                                <Setter Property="Foreground" Value="{DynamicResource Brush.Ok}" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                            </Style>
+                        </Button.Style>
+                        <StackPanel Orientation="Horizontal">
+                            <Path Data="M0,0 L8,5 L0,10 Z" Width="9" Height="10" Stretch="Uniform" Margin="0,0,8,0"
+                                  VerticalAlignment="Center"
+                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                            <TextBlock Text="Launch Rain World" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
 
                     <Button Grid.Column="1" Content="Refresh" Margin="10,0,0,0"
                             Style="{StaticResource Button.Small}"
