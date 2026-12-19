@@ -19,6 +19,8 @@ public partial class ModSyncDialog : Window
 
     private ModSyncViewModel? ViewModel => DataContext as ModSyncViewModel;
 
+    private void OnSearchChanged(object sender, TextChangedEventArgs e) => ModList.ScrollToTop();
+
     private void OnOpenWorkshopPage(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.DataContext is not ModSyncRowViewModel row || !row.HasWorkshopPage)

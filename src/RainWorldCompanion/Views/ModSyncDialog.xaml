@@ -163,24 +163,34 @@
                            TextWrapping="Wrap" Margin="0,0,10,0" />
             </DockPanel>
 
-            <ScrollViewer Grid.Row="4" VerticalScrollBarVisibility="Auto" Margin="0,10,0,0">
-                <StackPanel>
-                    <StackPanel Visibility="{Binding HasMissing, Converter={StaticResource BoolToVis}}"
-                                Margin="0,0,0,12">
-                        <TextBlock Text="{Binding MissingHeader}" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource Brush.Warn}" />
-                        <TextBlock Text="Subscribe in Steam, then press Refresh to pick them up."
-                                   Style="{StaticResource Text.Muted}" TextWrapping="Wrap" />
-                        <ItemsControl ItemsSource="{Binding Missing}" ItemTemplate="{StaticResource ModToggleRow}"
+            <DockPanel Grid.Row="4" Margin="0,10,0,0">
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                    <Label Content="Search mods" Target="{Binding ElementName=ModSearch}"
+                           Foreground="{DynamicResource Brush.Text}" VerticalAlignment="Center" Padding="0,0,8,0" />
+                    <TextBox x:Name="ModSearch" AutomationProperties.Name="Search mods"
+                             Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                             TextChanged="OnSearchChanged" />
+                </DockPanel>
+
+                <ScrollViewer x:Name="ModList" VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <StackPanel Visibility="{Binding HasMissing, Converter={StaticResource BoolToVis}}"
+                                    Margin="0,0,0,12">
+                            <TextBlock Text="{Binding MissingHeader}" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource Brush.Warn}" />
+                            <TextBlock Text="Subscribe in Steam, then press Refresh to pick them up."
+                                       Style="{StaticResource Text.Muted}" TextWrapping="Wrap" />
+                            <ItemsControl ItemsSource="{Binding VisibleMissing}" ItemTemplate="{StaticResource ModToggleRow}"
+                                          Margin="0,2,0,0" />
+                        </StackPanel>
+
+                        <TextBlock Text="{Binding ModsHeader}" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource Brush.TextMuted}" />
+                        <ItemsControl ItemsSource="{Binding VisibleMods}" ItemTemplate="{StaticResource ModToggleRow}"
                                       Margin="0,2,0,0" />
                     </StackPanel>
-
-                    <TextBlock Text="{Binding ModsHeader}" FontWeight="SemiBold"
-                               Foreground="{DynamicResource Brush.TextMuted}" />
-                    <ItemsControl ItemsSource="{Binding Mods}" ItemTemplate="{StaticResource ModToggleRow}"
-                                  Margin="0,2,0,0" />
-                </StackPanel>
-            </ScrollViewer>
+                </ScrollViewer>
+            </DockPanel>
 
             <Border Grid.Row="5" Style="{StaticResource Card}" Margin="0,12,0,0"
                     Visibility="{Binding HasLatestHistory, Converter={StaticResource BoolToVis}}">
