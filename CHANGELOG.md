@@ -13,6 +13,8 @@ worded as things ended up. The pre-release sections stay for their tags.
 
 ## Unreleased
 
+- In Mods, search by name or mod ID to find a mod and turn it on or off.
+
 ## 1.5.0 - 2026-12-19
 
 - Each slot in the Rain Meadow section has an Autosync switch. While Companion
