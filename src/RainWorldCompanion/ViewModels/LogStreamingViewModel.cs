@@ -166,23 +166,9 @@ public sealed partial class LogStreamingViewModel : ObservableObject
     ];
 
     public const string DisclosureText =
-        "Streaming uses the current Steam Rain Meadow lobby connection and does not open an Internet-facing listener. " +
-        "Sharing sends the complete current contents and new entries from the three game log files: consoleLog.txt, " +
-        "exceptionLog.txt, and BepInEx/LogOutput.log. It also sends Companion's structured diagnostic event timeline. " +
-        "That timeline includes active mod IDs, names, stated versions, and SHA-256 fingerprints of mod DLLs. " +
-        "A fingerprint can identify an exact or private mod build. Mod paths, configurations, and file contents are not sent. " +
-        "Each Companion writes a separate Meadow observation timeline. Approved senders stream their copy, and the receiver " +
-        "saves its own copy locally. Each copy can include every player visible to that observer, including people without Game " +
-        "Hook and people who do not share logs. It contains display names, host and client roles, coarse " +
-        "room and life state, lobby mod requirements, and connection statistics available to the receiver. Raw Steam account " +
-        "IDs and the Steam lobby ID are replaced with session-specific identifiers. Native Meadow data cannot supply another player's logs, mod versions, " +
-        "mod hashes, exact position, or input. " +
-        "Approving a receiver lets that receiver switch Deep trace on or off later without another approval. " +
-        "While enabled, Deep trace samples each sender's own local player positions, inputs, and game performance, plus more " +
-        "frequent coarse Meadow state and network samples visible to the receiver. It does not include chat " +
-        "or arbitrary files. Switching Deep trace off leaves the three game logs and diagnostic events streaming. " +
-        "The receiver's own logs and diagnostics are written locally into the same capture for comparison. " +
-        "Other mods may write private information to the game log files. Only choose people you trust.";
+        "Sharing sends your game logs, your mod list with DLL fingerprints, and what your game sees of lobby players " +
+        "(names, rooms, connection stats). An approved receiver can turn on Deep trace, which adds your position, " +
+        "inputs and performance. Other mods may write private details to the logs, so share only with people you trust.";
 
     private readonly ILogStreamingController _controller;
     private readonly Func<string, Task<string?>> _pickCaptureDestination;

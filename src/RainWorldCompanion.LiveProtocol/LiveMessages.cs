@@ -26,6 +26,10 @@ public static partial class ProtocolInfo
     public const int MaximumMeadowAvatarIdLength = 64;
     public const int MaximumMeadowLabelLength = 64;
     public const int MaximumMeadowConnectionStateLength = 32;
+    public const string AutostartFileName = "autostart.json";
+    public const string StartedByGameFileName = "started-by-game";
+    public const string CompanionExeName = "RainWorldCompanion.exe";
+    public const string SingleInstanceMutexName = @"Local\RainWorldCompanion.SingleInstance";
     public static string DiscoveryDirectory => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RainWorldCompanion", "live");
 }
 
@@ -37,6 +41,12 @@ public sealed class LiveDiscovery
     public int LogPort { get; set; }
     public string LogToken { get; set; } = "";
     public int LogProtocolVersion { get; set; } = ProtocolInfo.LogStreamingVersion;
+}
+
+public sealed class LiveAutostart
+{
+    public bool Enabled { get; set; }
+    public string ExePath { get; set; } = "";
 }
 
 public sealed class LiveSnapshot
@@ -69,6 +79,20 @@ public sealed class LiveSnapshot
     public LivePlayer[] Players { get; set; } = Array.Empty<LivePlayer>();
     public LiveMeadowSnapshot? Meadow { get; set; }
     public LiveTrace? Trace { get; set; }
+    public LiveSaveSyncRequest? SaveSync { get; set; }
+}
+
+public sealed class LiveSaveSyncRequest
+{
+    public string Id { get; set; } = "";
+    public int Slot { get; set; }
+}
+
+public sealed class LiveSaveSyncResult
+{
+    public string Id { get; set; } = "";
+    public bool Wrote { get; set; }
+    public string Message { get; set; } = "";
 }
 
 public sealed class LiveModInfo
@@ -98,6 +122,8 @@ public sealed class LiveCommandReply
 {
     public string Token { get; set; } = "";
     public LiveCommand? Command { get; set; }
+    public int[]? AutoSyncSlots { get; set; }
+    public LiveSaveSyncResult? SaveSyncResult { get; set; }
 }
 
 public sealed class LiveCommandResult

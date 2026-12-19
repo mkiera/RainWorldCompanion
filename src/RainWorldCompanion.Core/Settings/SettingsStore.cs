@@ -241,6 +241,7 @@ public sealed class SettingsStore
         settings.CompanionModInstallRequestedPath = ReadStringOrNull(root, "companionModInstallRequestedPath");
         settings.CompanionGameHookAutomaticSetup = ReadBool(root, "companionGameHookAutomaticSetup", settings.CompanionGameHookAutomaticSetup);
         settings.LiveMapSpoilerMode = ReadBool(root, "liveMapSpoilerMode", settings.LiveMapSpoilerMode);
+        settings.StartWithGame = ReadBool(root, "startWithGame", settings.StartWithGame);
         settings.LogStreamingDestinationPath = ReadString(
             root, "logStreamingDestinationPath", settings.LogStreamingDestinationPath);
         settings.AutomaticDeepTraceEnabled = ReadBool(root, "automaticDeepTraceEnabled", settings.AutomaticDeepTraceEnabled);

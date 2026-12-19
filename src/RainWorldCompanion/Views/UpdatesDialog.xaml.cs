@@ -14,7 +14,6 @@ public partial class UpdatesDialog : Window
         InitializeComponent();
         DataContext = viewModel;
         viewModel.CloseRequested += OnCloseRequested;
-        viewModel.ConfirmQueuedInstall = ConfirmQueuedInstall;
         Loaded += OnLoaded;
         Closed += OnClosed;
     }
@@ -37,9 +36,6 @@ public partial class UpdatesDialog : Window
     }
 
     private void OnCloseRequested() => Close();
-
-    private bool ConfirmQueuedInstall(string message) => MessageBox.Show(this, message, "Install branch build?",
-        MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
 
     private void OnClosed(object? sender, EventArgs e)
     {

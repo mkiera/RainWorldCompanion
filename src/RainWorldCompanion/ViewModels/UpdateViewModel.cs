@@ -426,8 +426,7 @@ public sealed partial class UpdateViewModel : ObservableObject
     /// In this class rather than the window: a second copy of the guard, the progress and the
     /// handoff is a second chance to forget to ask whether a save is being written.
     /// </summary>
-    public async Task InstallBranchBuildAsync(AlphaBuild? build, CancellationToken cancellationToken,
-        Func<string, bool>? confirmWhenReady = null)
+    public async Task InstallBranchBuildAsync(AlphaBuild? build, CancellationToken cancellationToken)
     {
         if (build is null || IsDownloading)
         {
@@ -445,13 +444,6 @@ public sealed partial class UpdateViewModel : ObservableObject
                 build = await WaitForBranchBuildAsync(build, cancellationToken);
                 if (build is null)
                 {
-                    return;
-                }
-
-                if (build.IsReady && confirmWhenReady is not null
-                    && !confirmWhenReady($"{build.Label} is ready. Install it now? RainWorld Companion will close while it installs."))
-                {
-                    Say($"{build.Label} is ready but was not installed.", problem: false);
                     return;
                 }
             }

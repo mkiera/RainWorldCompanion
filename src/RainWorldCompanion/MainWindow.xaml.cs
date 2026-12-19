@@ -52,6 +52,34 @@ public partial class MainWindow : Window
         Height = Math.Clamp(workArea.Height * DefaultSizeFraction, MinHeight, DefaultMaxHeight);
     }
 
+    private bool _maximizeOnRestore;
+
+    /// <summary>For a start by the Game Hook: in the taskbar, without taking focus from the game.</summary>
+    public void StartMinimized()
+    {
+        _maximizeOnRestore = WindowState == WindowState.Maximized;
+        WindowState = WindowState.Minimized;
+        ShowActivated = false;
+        StateChanged += OnFirstRestore;
+    }
+
+    // A window that starts minimized restores to normal, so the saved maximized state is put back here.
+    private void OnFirstRestore(object? sender, EventArgs e)
+    {
+        if (WindowState == WindowState.Minimized)
+        {
+            return;
+        }
+
+        StateChanged -= OnFirstRestore;
+        bool maximize = _maximizeOnRestore;
+        _maximizeOnRestore = false;
+        if (maximize && WindowState == WindowState.Normal)
+        {
+            WindowState = WindowState.Maximized;
+        }
+    }
+
     /// <summary>
     /// Whether a saved rectangle still lands somewhere real, so a monitor unplugged since the
     /// last run does not leave the window stranded off every remaining screen.
@@ -161,7 +189,7 @@ public partial class MainWindow : Window
         }
 
         var bounds = NormalBounds;
-        viewModel.SaveWindowGeometry(bounds.Width, bounds.Height, bounds.X, bounds.Y, WindowState == WindowState.Maximized);
+        viewModel.SaveWindowGeometry(bounds.Width, bounds.Height, bounds.X, bounds.Y, WindowState == WindowState.Maximized || _maximizeOnRestore);
         viewModel.Shutdown();
     }
 }

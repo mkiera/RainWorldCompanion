@@ -95,7 +95,11 @@ public sealed partial class MainViewModel
         }
         try
         {
-            _liveServer = new LiveConnectionServer(gameInstallPath: () => _settings.GameInstallPath);
+            _liveServer = new LiveConnectionServer(gameInstallPath: () => _settings.GameInstallPath)
+            {
+                AutoSyncSlots = () => _autoSync?.EnabledSlots() ?? Array.Empty<int>(),
+                SaveSyncHandler = SyncSlotForGame,
+            };
             _liveServer.Changed += OnLiveConnectionChanged;
             _liveServer.Start(logEndpoint);
         }
@@ -256,6 +260,39 @@ public sealed partial class MainViewModel
     {
         try { record(); }
         catch (Exception) { }
+    }
+
+    [ObservableProperty]
+    private bool startWithGame = true;
+
+    private bool _adoptingStartWithGame;
+
+    private void AdoptStartWithGame()
+    {
+        _adoptingStartWithGame = true;
+        StartWithGame = _settings.StartWithGame;
+        _adoptingStartWithGame = false;
+        WriteGameAutostart();
+    }
+
+    partial void OnStartWithGameChanged(bool value)
+    {
+        if (_adoptingStartWithGame) return;
+        PersistSetting(settings => settings.StartWithGame = value);
+        WriteGameAutostart();
+    }
+
+    // Written on every start as well, so the path follows a copy that moved.
+    private void WriteGameAutostart()
+    {
+        try
+        {
+            GameAutostart.Write(ProtocolInfo.DiscoveryDirectory, StartWithGame, Environment.ProcessPath);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            Live.OperationText = "The start with Rain World setting could not be saved: " + error.Message;
+        }
     }
 
     private void OnLiveMapPreferenceChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)

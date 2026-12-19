@@ -19,8 +19,7 @@ function git {
     throw 'Unexpected git command in branch version step.'
 }
 try {
-    $policy = Join-Path $repo '.github/withdrawn-release-tags.txt'
-    if (Test-Path $policy) { Copy-Item $policy (Join-Path $root '.github/withdrawn-release-tags.txt') }
+    Set-Content (Join-Path $root '.github/withdrawn-release-tags.txt') 'v1.5.0'
     Set-Location $root
     foreach ($case in @(
         @('1.4.2', 'v1.4.2-beta.1-1-gabc1234', '1.4.2-beta.1.alpha.1'),
