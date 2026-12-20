@@ -223,7 +223,7 @@ public sealed class PatchPackUpdaterTests : IDisposable
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            const string root = "https://github.com/mkiera/RainWorldCompanion/releases/download/mod-patches/";
+            const string root = "https://github.com/mkiera/RainWorldPatches/releases/download/mod-patches/";
             Assert.StartsWith(root, request.RequestUri!.AbsoluteUri);
             var name = request.RequestUri.AbsoluteUri[root.Length..];
             Requests.Add(name);

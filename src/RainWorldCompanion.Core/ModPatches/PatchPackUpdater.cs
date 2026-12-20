@@ -8,7 +8,7 @@ namespace RainWorldCompanion.Core.ModPatches;
 
 public sealed class PatchPackUpdater(HttpClient client, RSAParameters key, string directory, Func<string, PatchPackStore?> open)
 {
-    private static readonly Uri Feed = new("https://github.com/mkiera/RainWorldCompanion/releases/download/mod-patches/");
+    private static readonly Uri Feed = new("https://github.com/mkiera/RainWorldPatches/releases/download/mod-patches/");
 
     public bool CatalogAvailable { get; private set; }
 
