@@ -69,4 +69,52 @@
   <patch number="22" id="rainmeadow.missing-capes" revision="2" name="Missing cape list">
     Fixes Rain Meadow failing to start when the cape list is missing.
   </patch>
+  <patch number="23" id="rainmeadow.gate-retreat" revision="1" modules="6ee103bb-564b-4435-a94d-1bf3531bff11 eb0c17cd-0935-4a35-839d-f843120d01cb" name="Rejoining after leaving a gate">
+    Fixes guests being unable to rejoin a Story lobby after someone walks away from a gate. Only the host needs this fix.
+  </patch>
+  <patch number="24" id="rainmeadow.tutorial-rain" revision="1" modules="6ee103bb-564b-4435-a94d-1bf3531bff11 eb0c17cd-0935-4a35-839d-f843120d01cb" name="Frozen rain timer in the tutorial">
+    Fixes the rain timer getting stuck after the host dies or another player reaches a checkpoint. The player controlling the region needs this fix.
+  </patch>
+  <patch number="25" id="rainmeadow.lizard-hit" revision="1" modules="6ee103bb-564b-4435-a94d-1bf3531bff11 eb0c17cd-0935-4a35-839d-f843120d01cb" name="Double damage from spears">
+    Fixes one spear hit counting twice when another player controls the lizard. The player who throws the spear needs this fix.
+  </patch>
+  <patch number="26" id="rainmeadow.box-worm-larva" revision="1" modules="6ee103bb-564b-4435-a94d-1bf3531bff11 eb0c17cd-0935-4a35-839d-f843120d01cb" name="Box worm larvae stuck after removal">
+    Fixes a larva staying hidden or needing both hands after you pull it free while another player controls the worm.
+  </patch>
+  <patch number="27" id="rainmeadow.moth-life" revision="1" modules="6ee103bb-564b-4435-a94d-1bf3531bff11 eb0c17cd-0935-4a35-839d-f843120d01cb" name="Living moths appearing dead">
+    Fixes living moths looking dead to other players when your game controls the moth.
+  </patch>
+  <patch number="28" id="rainmeadow.room-popcorn" revision="1" modules="6ee103bb-564b-4435-a94d-1bf3531bff11 eb0c17cd-0935-4a35-839d-f843120d01cb" name="Duplicate popcorn plants">
+    Prevents your game from adding an extra popcorn plant when several players enter a room together. Players without this fix can still create duplicates.
+  </patch>
+  <patch number="29" id="rainmeadow.saint-rubicon" revision="1" modules="6ee103bb-564b-4435-a94d-1bf3531bff11 eb0c17cd-0935-4a35-839d-f843120d01cb" name="Saint’s Rubicon entrance">
+    Fixes players getting stranded outside Rubicon when another player finishes Saint’s descent. Each player left behind needs this fix.
+  </patch>
+  <patch number="30" id="rainmeadow.gourmand-ending" revision="1" modules="6ee103bb-564b-4435-a94d-1bf3531bff11 eb0c17cd-0935-4a35-839d-f843120d01cb" name="Gourmand’s Outer Expanse ending">
+    Fixes seeing Gourmand’s ending without getting credit for it in your save when another player finishes the campaign. This applies to standard Story lobbies only. Keep Interrupted online saves on to save the win to disk.
+  </patch>
+  <patch number="31" id="rainmeadow.artificer-ending" revision="1" modules="6ee103bb-564b-4435-a94d-1bf3531bff11 eb0c17cd-0935-4a35-839d-f843120d01cb" name="Artificer’s Metropolis ending">
+    Fixes Artificer’s victory in Metropolis missing from your save when another player finishes the campaign. This applies to standard Story lobbies only. Keep Interrupted online saves on to save the win to disk.
+  </patch>
+  <patch number="32" id="rainmeadow.rivulet-ending" revision="1" modules="6ee103bb-564b-4435-a94d-1bf3531bff11 eb0c17cd-0935-4a35-839d-f843120d01cb" name="Rivulet’s ending at Moon">
+    Fixes Rivulet’s ending at Moon missing from your save. If a guest finishes, the host also needs this fix. This applies to standard Story lobbies only. Keep Interrupted online saves on to save the win to disk.
+  </patch>
+  <patch number="33" id="rainmeadow.saint-ending" revision="1" modules="6ee103bb-564b-4435-a94d-1bf3531bff11 eb0c17cd-0935-4a35-839d-f843120d01cb" name="Saint’s ending and credits">
+    Fixes seeing the credits without saving Saint’s ending. If a guest finishes, the host also needs this fix. This applies to standard Story lobbies only. Keep Interrupted online saves on to save the win to disk.
+  </patch>
+  <patch number="34" id="rainmeadow.spearmaster-ending" revision="1" modules="6ee103bb-564b-4435-a94d-1bf3531bff11 eb0c17cd-0935-4a35-839d-f843120d01cb" name="Spearmaster’s broadcast ending">
+    Fixes other players missing Spearmaster’s ending after the broadcast. The player at the antenna, the host and anyone saving the ending need this fix. This applies to standard Story lobbies only. Keep Interrupted online saves on to save the win to disk.
+  </patch>
+  <patch number="35" id="rainmeadow.remix-handoff" revision="1" modules="6ee103bb-564b-4435-a94d-1bf3531bff11 eb0c17cd-0935-4a35-839d-f843120d01cb" name="Remix settings after the host leaves">
+    Restores your own Remix settings when the host leaves you alone in the lobby. If other guests remain, everyone keeps the previous host’s settings.
+  </patch>
+  <patch number="36" id="rainmeadow.drown-respawns" revision="1" modules="6ee103bb-564b-4435-a94d-1bf3531bff11 eb0c17cd-0935-4a35-839d-f843120d01cb" name="Drown round after a disconnect">
+    Fixes Drown waiting for someone who left to respawn when you’re alone in the lobby or the host is already showing results.
+  </patch>
+  <patch number="37" id="rainmeadow.arena-countdown" revision="1" modules="6ee103bb-564b-4435-a94d-1bf3531bff11 eb0c17cd-0935-4a35-839d-f843120d01cb" name="Arena countdown after a host change">
+    Keeps the round countdown from switching to the new host’s personal setting when both hosts have this fix.
+  </patch>
+  <patch number="38" id="rainmeadow.watcher-campaign-seed" revision="1" modules="6ee103bb-564b-4435-a94d-1bf3531bff11 eb0c17cd-0935-4a35-839d-f843120d01cb" name="Watcher campaign seed">
+    Fixes Watcher campaigns starting without a seed when everyone plays as a creature. Only the host needs this fix.
+  </patch>
 </patches>

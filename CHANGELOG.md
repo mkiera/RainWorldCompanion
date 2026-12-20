@@ -14,6 +14,7 @@ worded as things ended up. The pre-release sections stay for their tags.
 ## Unreleased
 
 - Companion downloads patches for each enabled mod separately from app and Game Hook updates, leaving your mod files untouched. In Mods, click a mod to see its patches and turn individual fixes on or off.
+- Rain Meadow 1.17.2 patches help guests rejoin after leaving a gate, keep Story ending progress and prevent duplicate spear hits and popcorn plants.
 
 ## 1.5.2 - 2026-12-20
 
