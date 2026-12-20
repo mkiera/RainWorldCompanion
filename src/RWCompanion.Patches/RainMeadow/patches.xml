@@ -120,4 +120,7 @@
   <patch number="39" id="rainmeadow.chat-shutdown" revision="1" modules="6ee103bb-564b-4435-a94d-1bf3531bff11 eb0c17cd-0935-4a35-839d-f843120d01cb" name="Crash when leaving a Story lobby">
     Fixes the game getting stuck when you disconnect while the Story or Menagerie lobby menu is open.
   </patch>
+  <patch number="40" id="rainmeadow.carried-shelter-item" revision="1" modules="eb0c17cd-0935-4a35-839d-f843120d01cb" name="Extra items after sleeping">
+    Prevents a guest’s carried item from also appearing on the shelter floor when the next cycle starts.
+  </patch>
 </patches>
