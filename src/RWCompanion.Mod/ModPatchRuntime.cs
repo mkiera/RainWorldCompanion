@@ -5,96 +5,66 @@ namespace RWCompanion.Mod;
 
 internal sealed class ModPatchRuntime(Action<string> warn) : IDisposable
 {
-    private readonly List<Entry> _entries = new();
+    private readonly Dictionary<string, Pack> _packs = new(StringComparer.Ordinal);
     private readonly HashSet<string> _disabled = new(StringComparer.OrdinalIgnoreCase);
     private string[]? _enabled;
     private int _assembliesChanged;
-    private int _revision;
 
     internal ModPatchReport? Report { get; private set; }
 
     internal void Observe(string[] enabled)
     {
-        bool first = _enabled == null;
-        if (!first && _entries.Count == 0) return;
+        if (_disabled.Contains("*")) return;
         if (_enabled != null && Interlocked.Exchange(ref _assembliesChanged, 0) == 0
             && enabled.SequenceEqual(_enabled, StringComparer.OrdinalIgnoreCase)) return;
-        _enabled = enabled;
         try
         {
-            if (first && !Load()) return;
-            var active = new HashSet<string>(enabled, StringComparer.OrdinalIgnoreCase);
+            if (_enabled == null)
+            {
+                _disabled.UnionWith(PatchPackInstallation.DisabledIds());
+                if (_disabled.Contains("*"))
+                {
+                    Report = new ModPatchReport { Problem = "Mod patches are disabled." };
+                    return;
+                }
+                AppDomain.CurrentDomain.AssemblyLoad += OnAssemblyLoad;
+            }
+            _enabled = enabled;
+            var active = new HashSet<string>(enabled.Where(PatchCatalogEntry.ValidModId).Select(id => id.ToLowerInvariant()));
             if (!active.Contains("rwcompanion")) active.Clear();
-            var assemblies = AppDomain.CurrentDomain.GetAssemblies().Where(a => !a.IsDynamic)
-                .ToLookup(a => a.GetName().Name, StringComparer.OrdinalIgnoreCase);
-            foreach (var entry in _entries)
-            {
-                var definition = entry.Definition;
-                entry.Update(active.Contains(definition.ModId), _disabled.Contains(definition.Id),
-                    assemblies[definition.AssemblyName], warn);
-            }
+            foreach (var pair in _packs)
+                if (!active.Contains(pair.Key)) pair.Value.Suspend();
+            foreach (var id in active)
+                if (!_packs.ContainsKey(id)) _packs.Add(id, new Pack(id, warn));
 
-            // The transport serializes earlier snapshots on another thread.
-            var statuses = _entries.Select(e => e.Status).ToArray();
-            Report = new ModPatchReport { PackRevision = _revision, Patches = statuses };
-            if (!first) return;
-            if (statuses.Any(s => s.State == "failed") && !statuses.Any(s => s.State == "active")
-                && PatchPackSource.IsPending(_revision))
+            var assemblies = AppDomain.CurrentDomain.GetAssemblies().Where(a => !a.IsDynamic)
+                .ToLookup(a => a.GetName().Name ?? "", StringComparer.OrdinalIgnoreCase);
+            var statuses = new List<ModPatchStatus>();
+            var problems = new List<string>();
+            int revision = 0;
+            // Reserve report slots and IDs for patches already in use before adding newly enabled mods.
+            foreach (var pack in active.Select(id => _packs[id]).OrderByDescending(p => p.Running))
             {
-                Dispose();
-                PatchPackSource.Reject(_revision);
-                Report.Problem = "No applicable patches could start. This update was rejected.";
-                return;
+                pack.Observe(assemblies, _disabled, statuses);
+                revision = Math.Max(revision, pack.Revision);
+                if (pack.Problem.Length > 0) problems.Add(pack.Problem);
             }
-            PatchPackSource.Confirm(_revision);
+            string problem = string.Join(" ", problems);
+            // The transport serializes earlier snapshots on another thread.
+            Report = revision == 0 && problem.Length == 0 ? null : new ModPatchReport
+            {
+                PackRevision = revision,
+                Patches = statuses.ToArray(),
+                Problem = problem.Length <= 240 ? problem : "Some mod patches could not start. Check the Game Hook log."
+            };
         }
         catch (Exception error)
         {
             Dispose();
-            warn("Mod patch pack unavailable: " + error.GetBaseException().Message);
+            _disabled.Add("*");
+            warn("Mod patches unavailable: " + error.GetBaseException().Message);
             Report = new ModPatchReport { Problem = "Could not load mod patches. Check the Game Hook log." };
-            if (first && _revision > 0)
-            {
-                try { PatchPackSource.Reject(_revision); }
-                catch (Exception recovery) { warn("Patch rollback failed: " + recovery.GetBaseException().Message); }
-            }
         }
-    }
-
-    private bool Load()
-    {
-        _disabled.UnionWith(PatchPackSource.DisabledIds());
-        if (_disabled.Contains("*"))
-        {
-            Report = new ModPatchReport { Problem = "Mod patches are disabled." };
-            return false;
-        }
-        var pack = PatchPackSource.Load();
-        _revision = pack.Revision;
-        // A signed withdrawal supersedes even the fixes bundled with the hook.
-        if (pack.AssemblyBytes.Length == 0)
-        {
-            PatchPackSource.Confirm(_revision);
-            Report = new ModPatchReport { PackRevision = _revision };
-            return false;
-        }
-        var assembly = Assembly.Load(pack.AssemblyBytes);
-        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var numbers = new HashSet<int>();
-        foreach (var type in assembly.GetTypes().Where(t => !t.IsAbstract && typeof(IModPatch).IsAssignableFrom(t)))
-        {
-            if (_entries.Count >= ModPatchReport.MaximumPatches)
-                throw new InvalidDataException("Too many patches in this pack.");
-            var patch = (IModPatch)Activator.CreateInstance(type)!;
-            var definition = patch.Definition;
-            if (definition == null || !definition.IsValid() || !ids.Add(definition.Id)
-                || definition.Number > 0 && !numbers.Add(definition.Number))
-                throw new InvalidDataException("Invalid or duplicate patch definition for " + type.FullName);
-            _entries.Add(new Entry(patch, LiveJson.Deserialize<PatchDefinition>(LiveJson.Serialize(definition))));
-        }
-        if (_entries.Count == 0) throw new InvalidDataException("No patches found in this pack.");
-        AppDomain.CurrentDomain.AssemblyLoad += OnAssemblyLoad;
-        return true;
     }
 
     private void OnAssemblyLoad(object? sender, AssemblyLoadEventArgs args) => Interlocked.Exchange(ref _assembliesChanged, 1);
@@ -102,22 +72,107 @@ internal sealed class ModPatchRuntime(Action<string> warn) : IDisposable
     public void Dispose()
     {
         AppDomain.CurrentDomain.AssemblyLoad -= OnAssemblyLoad;
-        for (int i = _entries.Count - 1; i >= 0; i--) _entries[i].Remove(warn);
-        _entries.Clear();
+        foreach (var pack in _packs.Values) pack.Suspend();
+        _packs.Clear();
     }
 
-    private sealed class Entry(IModPatch patch, PatchDefinition definition)
+    private sealed class Pack(string modId, Action<string> log)
+    {
+        private readonly PatchPackSource _source = new(modId);
+        private readonly List<Entry> _entries = new();
+        private bool _loaded;
+        public bool Running { get; private set; }
+        public int Revision => _entries.Count > 0 || Problem.Length == 0 ? _source.Revision : 0;
+        public string Problem { get; private set; } = "";
+
+        public void Observe(ILookup<string, Assembly> assemblies, HashSet<string> disabled, List<ModPatchStatus> statuses)
+        {
+            bool first = !_loaded;
+            _loaded = true;
+            try
+            {
+                if (first) Load();
+                if (_entries.Count == 0) return;
+                if (statuses.Count + _entries.Count > ModPatchReport.MaximumPatches
+                    || _entries.Any(e => statuses.Any(s => s.Definition.Id == e.Definition.Id
+                        || e.Definition.Number > 0 && s.Definition.Number == e.Definition.Number)))
+                    throw new InvalidDataException("Patch capacity exceeded or another mod already uses a patch ID or number.");
+
+                if (Problem.Length == 0)
+                {
+                    foreach (var entry in _entries)
+                        entry.Update(disabled.Contains(entry.Definition.Id), assemblies[entry.Definition.AssemblyName], log);
+                    Running = true;
+                }
+                if (first && _source.IsTrial)
+                {
+                    if (_entries.Any(e => e.Status.State == "failed") && !_entries.Any(e => e.Status.State == "active"))
+                    {
+                        Suspend();
+                        _source.Reject();
+                        Problem = $"No applicable patches for {modId} could start. The update was rejected.";
+                    }
+                    else _source.Confirm();
+                }
+                statuses.AddRange(_entries.Select(e => e.Status));
+            }
+            catch (Exception error)
+            {
+                Suspend();
+                _entries.Clear();
+                log($"Patch pack for {modId} unavailable: " + error.GetBaseException().Message);
+                Problem = $"Could not load patches for {modId}. Check the Game Hook log.";
+                try { if (first && _source.IsTrial) _source.Reject(); }
+                catch (Exception recovery) { log($"Patch rollback for {modId} failed: " + recovery.GetBaseException().Message); }
+            }
+        }
+
+        private void Load()
+        {
+            var bytes = _source.Load();
+            if (bytes == null) return;
+            // A signed withdrawal supersedes even the fixes bundled with the hook.
+            if (bytes.Length == 0)
+            {
+                _source.Confirm();
+                return;
+            }
+            var assembly = Assembly.Load(bytes);
+            var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var numbers = new HashSet<int>();
+            foreach (var type in assembly.GetTypes().Where(t => !t.IsAbstract && typeof(IModPatch).IsAssignableFrom(t)))
+            {
+                if (_entries.Count >= ModPatchReport.MaximumPatches)
+                    throw new InvalidDataException("Too many patches in this pack.");
+                var patch = (IModPatch)Activator.CreateInstance(type)!;
+                var definition = patch.Definition;
+                if (definition == null || !definition.IsValid() || !ids.Add(definition.Id)
+                    || !string.Equals(modId, definition.ModId, StringComparison.OrdinalIgnoreCase)
+                    || definition.Number > 0 && !numbers.Add(definition.Number))
+                    throw new InvalidDataException("Invalid or duplicate patch definition for " + type.FullName);
+                _entries.Add(new Entry(patch, LiveJson.Deserialize<PatchDefinition>(LiveJson.Serialize(definition)), Revision));
+            }
+            if (_entries.Count == 0) throw new InvalidDataException("No patches found in this pack.");
+        }
+
+        public void Suspend()
+        {
+            for (int i = _entries.Count - 1; i >= 0; i--) _entries[i].Remove(log);
+            Running = false;
+        }
+    }
+
+    private sealed class Entry(IModPatch patch, PatchDefinition definition, int revision)
     {
         private IDisposable? _handle;
         public PatchDefinition Definition => definition;
-        public ModPatchStatus Status { get; private set; } = new() { Definition = definition };
+        public ModPatchStatus Status { get; private set; } = new() { Definition = definition, PackRevision = revision };
 
-        public void Update(bool enabled, bool disabled, IEnumerable<Assembly> candidates, Action<string> log)
+        public void Update(bool disabled, IEnumerable<Assembly> candidates, Action<string> log)
         {
             if (Status.State == "failed") return;
             if (disabled) Set("disabled", "Disabled for this installation.");
             else if (definition.Scope != "local") Set("skipped", "Requires multiplayer support.");
-            else if (!enabled) Set("skipped", "Target mod is not enabled.");
             else
             {
                 try
@@ -157,6 +212,6 @@ internal sealed class ModPatchRuntime(Action<string> warn) : IDisposable
         }
 
         private void Set(string state, string reason) =>
-            Status = new ModPatchStatus { Definition = definition, State = state, Reason = reason };
+            Status = new ModPatchStatus { Definition = definition, PackRevision = revision, State = state, Reason = reason };
     }
 }

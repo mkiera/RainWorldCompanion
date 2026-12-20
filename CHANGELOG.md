@@ -13,7 +13,7 @@ worded as things ended up. The pre-release sections stay for their tags.
 
 ## Unreleased
 
-- Companion Game Hook can apply fixes for supported mod builds without changing their files. The first fix helps Rain Meadow LAN players stay connected when loading takes a long time.
+- Companion downloads fixes for enabled mods separately and leaves your mod files untouched. Open Mods to see what each fix does and turn it on or off, including a Rain Meadow fix for LAN disconnects during long loads.
 
 ## 1.5.2 - 2026-12-20
 

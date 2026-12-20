@@ -1,5 +1,6 @@
 using System.Runtime.Serialization;
 using System.Security.Cryptography;
+using System.Text;
 
 namespace RainWorldCompanion.LiveProtocol;
 
@@ -16,18 +17,26 @@ public static class PatchPackInstallation
         [DataMember(Name = "exponent", IsRequired = true)] public string Exponent = "";
     }
 
-    public static PatchPackStore? Open()
+    public static RSAParameters? Key()
     {
         using var resource = typeof(PatchPackInstallation).Assembly.GetManifestResourceStream("PatchPack.public.json");
         if (resource == null) return null;
         using var reader = new StreamReader(resource);
         var key = LiveJson.Deserialize<PublicKey>(reader.ReadToEnd());
-        return new PatchPackStore(Folder, new RSAParameters
+        return new RSAParameters
         {
             Modulus = Convert.FromBase64String(key.Modulus),
             Exponent = Convert.FromBase64String(key.Exponent)
-        }, LoaderApi);
+        };
     }
+
+    public static PatchPackStore? Open() => Key() is { } key ? new PatchPackStore(Folder, key, LoaderApi) : null;
+
+    public static PatchPackStore? Open(string modId) => Key() is { } key
+        ? new PatchPackStore(FolderFor(modId), key, LoaderApi, modId) : null;
+
+    public static string FolderFor(string modId) => Path.Combine(Folder, "mods",
+        PatchCatalogEntry.Hash(Encoding.UTF8.GetBytes(PatchCatalogEntry.Normalize(modId))));
 
     public static string[] DisabledIds()
     {

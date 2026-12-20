@@ -109,6 +109,7 @@ public sealed partial class MainViewModel : ObservableObject, IBusyGuard
         string appVersion)
     {
         _settingsStore = settingsStore;
+        PropertyChanged += (_, e) => OnPatchSourceChanged(e.PropertyName);
         _gameDetector = gameDetector;
         _icons = icons;
         _appVersion = appVersion;
@@ -3856,9 +3857,16 @@ public sealed partial class MainViewModel : ObservableObject, IBusyGuard
         }
 
         var view = new ModSyncViewModel(service);
+        _patchesView = new ModPatchesViewModel(() => KnownPatches, () => PatchReport);
+        view.Patches = _patchesView;
         var window = new ModSyncDialog(view);
         _modSyncWindow = window;
-        window.Closed += (_, _) => _modSyncWindow = null;
+        window.Closed += (_, _) =>
+        {
+            _modSyncWindow = null;
+            _patchesView = null;
+            view.Patches = null;
+        };
 
         if (OwnerWindow is { } owner && !ReferenceEquals(owner, window))
         {

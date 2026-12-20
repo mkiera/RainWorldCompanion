@@ -2077,6 +2077,22 @@
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"
                             Margin="10,0,0,0">
 
+                    <StackPanel Orientation="Horizontal"
+                                Visibility="{Binding HasPatchCount, Converter={StaticResource BoolToVis}}">
+                        <Button Style="{StaticResource Button.Small}"
+                                Command="{Binding OpenModSyncCommand}"
+                                ToolTip="Mod patches active in the running game. Open Mods to see each one."
+                                AutomationProperties.Name="{Binding PatchCountText}"
+                                AutomationProperties.HelpText="Open Mods to see each patch">
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse Width="7" Height="7" Margin="0,0,6,0" VerticalAlignment="Center"
+                                         Fill="{DynamicResource Brush.Ok}" />
+                                <TextBlock Text="{Binding PatchCountText}" />
+                            </StackPanel>
+                        </Button>
+                        <Rectangle Style="{StaticResource Toolbar.Separator}" />
+                    </StackPanel>
+
                     <StackPanel Orientation="Horizontal" Visibility="{Binding IsSavePageVisible, Converter={StaticResource BoolToVis}}">
                     <Button Content="New Backup" Style="{StaticResource Button.Accent}"
                             MinWidth="98" MinHeight="26" Padding="10,4" FontSize="12"

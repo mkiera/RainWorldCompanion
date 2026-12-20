@@ -601,6 +601,11 @@ public sealed partial class ModSyncViewModel : ObservableObject
         HeadlineText = BuildHeadline();
         LoadCatalog(_service.ReadCatalog());
         RaiseListStates();
+
+        if (_patches is { } patches)
+        {
+            patches.Refresh();
+        }
     }
 
     private bool CanRefresh() => !IsBusy;

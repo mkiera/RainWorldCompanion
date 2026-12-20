@@ -6,6 +6,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Saves\*Dens.json" />
+    <Compile Include="..\RWCompanion.Patches\RainMeadow\LanTimeoutDefinition.cs" Link="ModPatches\LanTimeoutDefinition.cs" />
     <ProjectReference Include="..\RainWorldCompanion.LiveProtocol\RainWorldCompanion.LiveProtocol.csproj" />
   </ItemGroup>
 

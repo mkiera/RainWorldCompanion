@@ -60,7 +60,6 @@ public sealed class AppSettings
 
     public bool TelemetryEnabled { get; set; } = true;
 
-    public bool PatchCountsEnabled { get; set; }
     public string PatchCountSeed { get; set; } = "";
 
     /// <summary>
@@ -106,7 +105,6 @@ public sealed class AppSettings
         LastUpdateCheckUtc = LastUpdateCheckUtc,
         InstallId = InstallId,
         TelemetryEnabled = TelemetryEnabled,
-        PatchCountsEnabled = PatchCountsEnabled,
         PatchCountSeed = PatchCountSeed,
         LastSeenChangelogVersion = LastSeenChangelogVersion,
         WindowWidth = WindowWidth,

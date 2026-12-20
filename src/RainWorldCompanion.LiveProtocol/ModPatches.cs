@@ -36,6 +36,7 @@ public sealed class PatchDefinition
 
 public sealed class ModPatchStatus
 {
+    public int PackRevision { get; set; }
     public PatchDefinition Definition { get; set; } = new();
     public string State { get; set; } = "";
     public string Reason { get; set; } = "";
@@ -53,7 +54,7 @@ public sealed class ModPatchReport
         if (Problem is not { Length: <= 240 } || Patches is not { Length: <= MaximumPatches }
             || PackRevision < 0 || PackRevision == 0 && (Patches.Length > 0 || Problem.Length == 0)) return false;
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        return Patches.All(p => p?.Definition?.IsValid() == true && seen.Add(p.Definition.Id)
+        return Patches.All(p => p?.Definition?.IsValid() == true && p.PackRevision >= 0 && seen.Add(p.Definition.Id)
             && p.State is "active" or "disabled" or "skipped" or "failed" && p.Reason is { Length: <= 240 });
     }
 }

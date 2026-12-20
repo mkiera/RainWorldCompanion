@@ -15,6 +15,37 @@ public partial class ModSyncDialog : Window
     {
         InitializeComponent();
         DataContext = viewModel;
+
+        MakeRoomForPatches();
+        viewModel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ModSyncViewModel.HasPatches))
+            {
+                MakeRoomForPatches();
+            }
+        };
+    }
+
+    private bool _madeRoomForPatches;
+
+    // Widened once only, so a width the user picks afterwards stays.
+    private void MakeRoomForPatches()
+    {
+        if (_madeRoomForPatches || ViewModel is not { HasPatches: true })
+        {
+            return;
+        }
+
+        _madeRoomForPatches = true;
+        Width = Math.Min(Width + 392, SystemParameters.WorkArea.Width);
+    }
+
+    private void OnShowPatches(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is ModSyncRowViewModel row)
+        {
+            ViewModel?.Patches?.Select(row.Id);
+        }
     }
 
     private ModSyncViewModel? ViewModel => DataContext as ModSyncViewModel;

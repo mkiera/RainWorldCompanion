@@ -66,6 +66,11 @@ public sealed partial class MainViewModel
     private DateTimeOffset _nextModUpdate;
     private string _patchUpdateStatus = "Not checked";
     private readonly PatchCounts _patchCounts = new();
+    private string[] _checkedPatchMods = [];
+    private bool _checkingPatches;
+    private DateTimeOffset _nextPatchCheck;
+    [ObservableProperty] private ModPatchReport? patchReport;
+    [ObservableProperty] private PatchDefinition[] knownPatches = KnownPatchList.Read();
     private DateTimeOffset _nextModSetupAttempt;
     private bool _modUpdateDeferred;
     private bool _modRemovalDeferred;
@@ -168,8 +173,14 @@ public sealed partial class MainViewModel
         TryRecordLiveDiagnostic(() => _logStreamingCoordinator?.ObserveLiveSnapshot(
             status == LiveConnectionStatus.Connected ? snapshot : null));
         Live.AdoptConnection(status, snapshot, IsGameRunning);
-        if (status == LiveConnectionStatus.Connected && snapshot?.ModPatches is { } report
-            && _telemetry is not null && _settings.TelemetryEnabled && _settings.PatchCountsEnabled && TelemetryPing.Enabled)
+        var current = status == LiveConnectionStatus.Connected ? snapshot?.ModPatches : null;
+        if (!SamePatchReport(PatchReport, current))
+        {
+            if (current != null) KnownPatches = KnownPatchList.Update(KnownPatches, snapshot!);
+            PatchReport = current;
+        }
+        if (current is { } report
+            && _telemetry is not null && _settings.TelemetryEnabled && TelemetryPing.Enabled)
         {
             if (!Guid.TryParseExact(_settings.PatchCountSeed, "N", out var seed) || seed == Guid.Empty)
             {
@@ -181,6 +192,14 @@ public sealed partial class MainViewModel
         }
         Live.AdoptLogStreaming(_logStreamingCoordinator?.Snapshot());
     }
+
+    private static bool SamePatchReport(ModPatchReport? previous, ModPatchReport? current) =>
+        ReferenceEquals(previous, current) || previous != null && current != null &&
+        previous.PackRevision == current.PackRevision && previous.Problem == current.Problem &&
+        previous.Patches.Length == current.Patches.Length && previous.Patches.Zip(current.Patches).All(pair =>
+            pair.First.PackRevision == pair.Second.PackRevision && pair.First.Definition.Id == pair.Second.Definition.Id &&
+            pair.First.Definition.Revision == pair.Second.Definition.Revision && pair.First.State == pair.Second.State &&
+            pair.First.Reason == pair.Second.Reason);
 
     private string LogStreamingDestinationRoot() => string.IsNullOrWhiteSpace(_settings.LogStreamingDestinationPath)
         ? Path.Combine(RainWorldCompanion.Core.System.DownloadsFolder.GetPath(), "Rain World streamed logs")
@@ -350,22 +369,30 @@ public sealed partial class MainViewModel
                 _observedModPath = path;
                 _observedModChannel = _settings.UpdateChannel;
                 _nextModUpdate = DateTimeOffset.MinValue;
+                _nextPatchCheck = DateTimeOffset.MinValue;
                 _nextModSetupAttempt = DateTimeOffset.MinValue;
                 _modUpdateDeferred = false;
                 _modRemovalDeferred = false;
             }
             var manager = new CompanionModManager(path, () => _gameDetector.IsGameRunning(out _));
-            var status = await Task.Run(() =>
+            var (status, enabled) = await Task.Run(() =>
             {
                 manager.Recover();
                 var options = OptionsFile.Read(savePath);
-                return manager.Inspect(options.Read && options.EnabledModIds.Contains("rwcompanion", StringComparer.OrdinalIgnoreCase),
-                    _appVersion, ProtocolInfo.Version);
+                return (manager.Inspect(options.Read && options.EnabledModIds.Contains("rwcompanion", StringComparer.OrdinalIgnoreCase),
+                    _appVersion, ProtocolInfo.Version), options.EnabledModIds);
             }, _shutdown.Token);
             if (_shutdown.IsCancellationRequested || path != _settings.GameInstallPath) return;
             Live.AdoptSetup(status.Installed, status.Ready, status.Version, status.Problem ?? "Companion Game Hook is installed and enabled.");
             AdoptLiveConnection();
             if (IsBusy || IsDialogOpen) return;
+            if (status.Ready && _settings.CompanionGameHookAutomaticSetup && !_checkingPatches &&
+                (DateTimeOffset.UtcNow >= _nextPatchCheck || !_checkedPatchMods.SequenceEqual(enabled, StringComparer.OrdinalIgnoreCase)))
+            {
+                _nextPatchCheck = DateTimeOffset.UtcNow.AddHours(6);
+                _checkedPatchMods = enabled.ToArray();
+                _ = CheckPatchPackAsync(_checkedPatchMods, _shutdown.Token);
+            }
             var setupAction = CompanionModSetupPolicy.Decide(_settings.CompanionGameHookAutomaticSetup, status);
             if (setupAction == CompanionModSetupAction.Remove)
             {
@@ -395,7 +422,6 @@ public sealed partial class MainViewModel
             }
             else if (status.Installed && (_modUpdateDeferred ? !IsGameRunning : DateTimeOffset.UtcNow >= _nextModUpdate))
             {
-                if (status.Ready && DateTimeOffset.UtcNow >= _nextModUpdate) _ = CheckPatchPackAsync(_shutdown.Token);
                 _nextModUpdate = DateTimeOffset.UtcNow.AddHours(6);
                 await ManageCompanionModAsync(manager, status.Version, false);
             }
@@ -408,17 +434,22 @@ public sealed partial class MainViewModel
         finally { _livePolling = false; }
     }
 
-    private async Task CheckPatchPackAsync(CancellationToken cancellationToken)
+    private async Task CheckPatchPackAsync(string[] enabled, CancellationToken cancellationToken)
     {
+        _checkingPatches = true;
         try
         {
             _patchUpdateStatus = await Task.Run(async () =>
             {
-                if (PatchPackInstallation.Open() is not { } store) return "Bundled patches only";
-                await new PatchPackUpdater(_modHttp, store).CheckAsync(cancellationToken);
-                if (store.Pinned) return $"Pinned to pack {store.ActiveRevision}";
-                int pending = store.PendingRevision;
-                return pending > 0 ? $"Pack {pending} ready for next launch" : "No pending pack";
+                if (PatchPackInstallation.Key() is not { } key) return "Bundled patches only";
+                var updater = new PatchPackUpdater(_modHttp, key, PatchPackInstallation.Folder, PatchPackInstallation.Open);
+                int staged = await updater.CheckAsync(enabled, cancellationToken);
+                return staged switch
+                {
+                    0 => "No new patch downloads",
+                    1 => "One mod update ready for next launch",
+                    _ => $"Updates for {staged} mods ready for next launch"
+                };
             }, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
@@ -426,6 +457,7 @@ public sealed partial class MainViewModel
         {
             _patchUpdateStatus = "Patch update failed. " + error.GetBaseException().Message;
         }
+        finally { _checkingPatches = false; }
     }
 
     private async Task InstallCompanionModAsync()

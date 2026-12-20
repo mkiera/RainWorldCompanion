@@ -13,6 +13,95 @@ public sealed class PatchPackStoreTests : IDisposable
     private byte[] Pack(int revision, int minimumApi = 1) =>
         PatchPackStore.CreatePackage(Encoding.UTF8.GetBytes("assembly " + revision), revision, minimumApi, _signer);
 
+    private static PatchCatalogEntry Entry(string modId, byte[] package) => new()
+    {
+        ModId = modId, Revision = 4, MinimumLoaderApi = 1, Sha256 = PatchCatalogEntry.Hash(package)
+    };
+
+    [Fact]
+    public void Catalog_signature_covers_each_target_file_and_requirement()
+    {
+        var file = PatchPackStore.CreatePackage([1, 2, 3], 4, 1, _signer, "Example.A");
+        var second = PatchPackStore.CreateWithdrawal(4, _signer, "example.b");
+        var catalog = new PatchCatalog { Revision = 19, Entries = [Entry("Example.A", file), Entry("example.b", second)] };
+        var data = PatchCatalog.Sign(catalog, _signer);
+        var key = _signer.ExportParameters(false);
+        var read = PatchCatalog.Verify(data, key);
+        Assert.Equal(19, read.Revision);
+        Assert.Equal(["example.a", "example.b"], read.Entries.Select(entry => entry.ModId));
+        Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(file)) + ".rwpack", read.Entries[0].FileName);
+        using var foreign = RSA.Create(2048);
+        Assert.Throws<InvalidDataException>(() => PatchCatalog.Verify(data, foreign.ExportParameters(false)));
+        Assert.Throws<InvalidDataException>(() => PatchCatalog.Verify(file, key));
+        Assert.Throws<InvalidDataException>(() => PatchCatalog.Verify(new byte[PatchCatalog.MaximumBytes + 1], key));
+        foreach (var field in new[] { "Revision", "MinimumLoaderApi", "ModId", "Sha256", "CatalogRevision", "Drop" })
+        {
+            var changed = JsonNode.Parse(data)!;
+            var entries = changed["Entries"]!.AsArray();
+            if (field == "CatalogRevision") changed["Revision"] = 20;
+            else if (field == "Drop") entries.RemoveAt(0);
+            else if (field == "ModId") entries[1]![field] = "another";
+            else if (field == "Sha256") entries[1]![field] = read.Entries[0].Sha256;
+            else entries[1]![field] = 5;
+            Assert.Throws<InvalidDataException>(() => PatchCatalog.Verify(Encoding.UTF8.GetBytes(changed.ToJsonString()), key));
+        }
+    }
+
+    [Fact]
+    public void Invalid_catalog_targets_and_unsafe_download_names_are_not_signed()
+    {
+        var item = Entry("example", [1]);
+        var catalog = new PatchCatalog { Revision = 1, Entries = [item, Entry("Example", [2])] };
+        Assert.Throws<InvalidDataException>(() => PatchCatalog.Sign(catalog, _signer));
+        catalog.Entries = [item];
+        foreach (var invalid in new[] { "", "..", "../outside", "mod\nsecond", "trailing ", new string('a', 65) })
+        {
+            item.ModId = invalid;
+            Assert.Throws<InvalidDataException>(() => PatchCatalog.Sign(catalog, _signer));
+            Assert.Throws<InvalidDataException>(() => PatchPackInstallation.FolderFor(invalid));
+        }
+        item.ModId = "example";
+        item.Sha256 = "../" + new string('a', 61);
+        Assert.Throws<InvalidDataException>(() => PatchCatalog.Sign(catalog, _signer));
+    }
+
+    [Fact]
+    public void Packages_and_withdrawals_cannot_move_between_mods_or_share_rollback_state()
+    {
+        var key = _signer.ExportParameters(false);
+        var a = new PatchPackStore(_temp.Resolve("a"), key, 1, "Example.A");
+        var b = new PatchPackStore(_temp.Resolve("b"), key, 1, "example.b");
+        Assert.Equal(PatchPackInstallation.FolderFor("Example.A"), PatchPackInstallation.FolderFor("example.a"));
+        Assert.NotEqual(PatchPackInstallation.FolderFor("Example.A"), PatchPackInstallation.FolderFor("example.b"));
+        Assert.Null(a.Load());
+        Assert.False(Directory.Exists(_temp.Resolve("a")));
+        var pack = PatchPackStore.CreatePackage([1], 1, 1, _signer, "example.a");
+        var other = PatchPackStore.CreatePackage([2], 1, 1, _signer, "example.b");
+        var withdrawal = PatchPackStore.CreateWithdrawal(2, _signer, "Example.A");
+        Assert.Throws<InvalidDataException>(() => b.Stage(withdrawal));
+        Assert.Throws<InvalidDataException>(() => b.Stage(pack));
+        Assert.Throws<InvalidDataException>(() => b.Stage(Pack(1)));
+        var relabeled = JsonNode.Parse(pack)!;
+        relabeled["ModId"] = "example.b";
+        Assert.Throws<InvalidDataException>(() => b.Stage(Encoding.UTF8.GetBytes(relabeled.ToJsonString())));
+        Assert.True(a.Stage(pack));
+        Assert.True(b.Stage(other));
+        Assert.Equal("example.a", a.Load()!.ModId);
+        a.Confirm(1);
+        Assert.True(a.Stage(withdrawal));
+        Assert.True(a.Load()!.Withdrawn);
+        a.Confirm(2);
+        Assert.Equal(1, a.PreviousRevision);
+        Assert.True(a.Rollback());
+        Assert.Equal(2, a.HighestRevision);
+        Assert.True(a.Pinned);
+        Assert.False(b.Pinned);
+        Assert.Equal(1, b.HighestRevision);
+        _temp.WriteBytes("b/1.pack", pack);
+        Assert.Throws<InvalidDataException>(() => b.Load());
+        Assert.Equal(1, a.Load()!.Revision);
+    }
+
     [Fact]
     public void Only_the_trusted_signer_can_authorize_the_assembly_revision_and_minimum_loader()
     {

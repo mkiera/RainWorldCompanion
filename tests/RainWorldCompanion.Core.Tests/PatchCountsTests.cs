@@ -34,19 +34,19 @@ public class PatchCountsTests
     }
 
     [Fact]
-    public void Patch_reporting_is_off_by_default_and_local_identity_survives_settings_reload()
+    public void Patch_count_seed_survives_settings_reload_without_a_separate_switch()
     {
         var folder = Directory.CreateTempSubdirectory();
         var store = new SettingsStore(Path.Combine(folder.FullName, "settings.json"));
         try
         {
             var settings = AppSettings.CreateDefault();
-            Assert.False(settings.PatchCountsEnabled);
-            settings.PatchCountsEnabled = true;
+            Assert.True(settings.TelemetryEnabled);
+            settings.TelemetryEnabled = false;
             settings.PatchCountSeed = Guid.NewGuid().ToString("N");
             store.Save(settings.Clone());
             var saved = store.Load();
-            Assert.True(saved.PatchCountsEnabled);
+            Assert.False(saved.TelemetryEnabled);
             Assert.Equal(settings.PatchCountSeed, saved.PatchCountSeed);
         }
         finally { folder.Delete(true); }

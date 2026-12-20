@@ -2,23 +2,31 @@ using RainWorldCompanion.LiveProtocol;
 
 namespace RWCompanion.Mod;
 
-internal static class PatchPackSource
+internal sealed class PatchPackSource(string modId)
 {
-    private static readonly Lazy<PatchPackStore?> Store = new(PatchPackInstallation.Open);
-    internal static string[] DisabledIds() => PatchPackInstallation.DisabledIds();
+    private PatchPackStore? _store;
+    internal int Revision { get; private set; }
 
-    internal static (int Revision, byte[] AssemblyBytes) Load()
+    internal byte[]? Load()
     {
-        if (Store.Value?.Load() is { } pack) return (pack.Revision, pack.AssemblyBytes);
-        // The bundled baseline is part of the installed hook. Never probe the mods folder for loose patch DLLs.
+        var store = PatchPackInstallation.Open(modId);
+        if (store?.Load() is { } pack)
+        {
+            _store = store;
+            Revision = pack.Revision;
+            return pack.AssemblyBytes;
+        }
+        if (modId != "henpemaz_rainmeadow") return null;
+        // Only Meadow has a baseline bundled with the hook. Never probe the mods folder for loose patch DLLs.
         using var stream = typeof(PatchPackSource).Assembly.GetManifestResourceStream("Patches.bundled.dll")
             ?? throw new InvalidDataException("The bundled patch assembly is missing.");
         using var buffer = new MemoryStream();
         stream.CopyTo(buffer);
-        return (1, buffer.ToArray());
+        Revision = 1;
+        return buffer.ToArray();
     }
 
-    internal static bool IsPending(int revision) => Store.Value?.TrialRevision == revision;
-    internal static void Confirm(int revision) => Store.Value?.Confirm(revision);
-    internal static void Reject(int revision) => Store.Value?.Reject(revision);
+    internal bool IsTrial => _store?.TrialRevision == Revision;
+    internal void Confirm() => _store?.Confirm(Revision);
+    internal void Reject() => _store?.Reject(Revision);
 }

@@ -35,6 +35,7 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
                 <CheckBox Grid.Column="0" Margin="0,1,8,0" VerticalAlignment="Top"
@@ -51,13 +52,94 @@
                                Visibility="{Binding StateText, Converter={StaticResource StringToVis}}" />
                 </StackPanel>
 
-                <Button Grid.Column="2" VerticalAlignment="Top"
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,0,8,0"
+                            Visibility="{Binding HasPatches, Converter={StaticResource BoolToVis}}">
+                    <Button Style="{StaticResource PatchChipButton}" Click="OnShowPatches"
+                            ToolTip="{Binding PatchHint}"
+                            AutomationProperties.Name="{Binding PatchAccessibleName}">
+                        <StackPanel Orientation="Horizontal">
+                            <Border Style="{StaticResource PatchChip}"
+                                    Background="{DynamicResource Brush.OkSoft}"
+                                    Visibility="{Binding PatchActiveText, Converter={StaticResource StringToVis}}">
+                                <TextBlock Text="{Binding PatchActiveText}" FontSize="12" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource Brush.Ok}" />
+                            </Border>
+                            <Border Style="{StaticResource PatchChip}" Margin="4,0,0,0"
+                                    Background="{DynamicResource Brush.PanelAlt}"
+                                    BorderBrush="{DynamicResource Brush.Border}"
+                                    Visibility="{Binding PatchOtherText, Converter={StaticResource StringToVis}}">
+                                <TextBlock Text="{Binding PatchOtherText}" FontSize="12" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource Brush.TextMuted}" />
+                            </Border>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+
+                <Button Grid.Column="3" VerticalAlignment="Top"
                         Style="{StaticResource Button.Tiny}"
                         Content="Steam Workshop"
                         Click="OnOpenWorkshopPage"
                         Visibility="{Binding HasWorkshopPage, Converter={StaticResource BoolToVis}}" />
             </Grid>
         </DataTemplate>
+
+        <Style x:Key="PatchChip" TargetType="Border">
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="9" />
+            <Setter Property="Padding" Value="8,1" />
+            <Setter Property="SnapsToDevicePixels" Value="True" />
+        </Style>
+
+        <Style x:Key="PatchChipButton" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Root" Background="Transparent" CornerRadius="10" Padding="1"
+                                BorderThickness="1" BorderBrush="Transparent">
+                            <ContentPresenter />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource Brush.BorderStrong}" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="PatchStateChip" TargetType="Border" BasedOn="{StaticResource PatchChip}">
+            <Setter Property="Background" Value="{DynamicResource Brush.PanelAlt}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.TextMuted}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding StateKind}" Value="ok">
+                    <Setter Property="Background" Value="{DynamicResource Brush.OkSoft}" />
+                    <Setter Property="BorderBrush" Value="Transparent" />
+                    <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Ok}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding StateKind}" Value="warn">
+                    <Setter Property="Background" Value="{DynamicResource Brush.WarnSoft}" />
+                    <Setter Property="BorderBrush" Value="Transparent" />
+                    <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Warn}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding StateKind}" Value="off">
+                    <Setter Property="Background" Value="{DynamicResource Brush.DangerSoft}" />
+                    <Setter Property="BorderBrush" Value="Transparent" />
+                    <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Danger}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding StateKind}" Value="danger">
+                    <Setter Property="Background" Value="{DynamicResource Brush.DangerSoft}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
+                    <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Danger}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
 
         <Style x:Key="ModsTab" TargetType="RadioButton">
             <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
@@ -114,6 +196,11 @@
         </StackPanel>
 
         <Grid Grid.Row="1" Visibility="{Binding IsCurrentListSelected, Converter={StaticResource BoolToVis}}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
@@ -234,6 +321,97 @@
 
                 <TextBlock />
             </DockPanel>
+
+            <Border Grid.Column="1" Grid.Row="0" Grid.RowSpan="7" Width="360" Margin="16,0,0,0" Padding="16,0,0,0"
+                    BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1,0,0,0"
+                    Visibility="{Binding HasPatches, Converter={StaticResource BoolToVis}}">
+                <DockPanel DataContext="{Binding Patches}">
+                    <StackPanel DockPanel.Dock="Top">
+                        <TextBlock Text="PATCHES FOR" Style="{StaticResource Text.SectionLabel}" />
+                        <ComboBox x:Name="PatchModPicker" Margin="0,4,0,0"
+                                  ItemsSource="{Binding Groups}" DisplayMemberPath="Title"
+                                  SelectedItem="{Binding Selected, Mode=TwoWay}"
+                                  AutomationProperties.Name="Mod to show patches for" />
+                        <TextBlock Text="{Binding SummaryText}" FontWeight="SemiBold" Margin="0,10,0,0"
+                                   TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding NoteText}" Style="{StaticResource Text.Muted}"
+                                   TextWrapping="Wrap" />
+                        <Border Style="{StaticResource Banner.Warn}" Margin="0,8,0,0"
+                                Visibility="{Binding ProblemText, Converter={StaticResource StringToVis}}">
+                            <TextBlock Text="{Binding ProblemText}" TextWrapping="Wrap" />
+                        </Border>
+                        <Border Style="{StaticResource Banner.Danger}" Margin="0,8,0,0"
+                                Visibility="{Binding ActionError, Converter={StaticResource StringToVis}}">
+                            <TextBlock Text="{Binding ActionError}" TextWrapping="Wrap" />
+                        </Border>
+                    </StackPanel>
+
+                    <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+                        <Button DockPanel.Dock="Right" VerticalAlignment="Top"
+                                Content="{Binding AllToggleText}" Style="{StaticResource Button.Tiny}"
+                                Command="{Binding ToggleAllCommand}"
+                                ToolTip="Patches only. Your mods stay on." />
+                        <TextBlock />
+                    </DockPanel>
+
+                    <Border DockPanel.Dock="Bottom" Style="{StaticResource Card}" Padding="10,8" Margin="0,10,0,0"
+                            DataContext="{Binding Selected}">
+                        <StackPanel>
+                            <TextBlock Text="{Binding PackText}" Style="{StaticResource Text.Muted}"
+                                       TextWrapping="Wrap" />
+                            <WrapPanel Margin="0,6,0,0">
+                                <Button Content="{Binding RollbackText}" Style="{StaticResource Button.Tiny}"
+                                        Margin="0,0,6,0" Command="{Binding RollbackCommand}"
+                                        ToolTip="{Binding RollbackHint}"
+                                        Visibility="{Binding CanRollback, Converter={StaticResource BoolToVis}}" />
+                                <Button Content="Resume updates" Style="{StaticResource Button.Tiny}"
+                                        Command="{Binding ResumeUpdatesCommand}"
+                                        ToolTip="Let this mod's patch files update by themselves again."
+                                        Visibility="{Binding CanResumeUpdates, Converter={StaticResource BoolToVis}}" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,10,0,0">
+                        <ItemsControl ItemsSource="{Binding Selected.Patches}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Style="{StaticResource Card}" Padding="10,8" Margin="0,0,0,8"
+                                            Background="{DynamicResource Brush.PanelAlt}">
+                                        <StackPanel>
+                                            <DockPanel>
+                                                <Button DockPanel.Dock="Right" VerticalAlignment="Top" Margin="8,0,0,0"
+                                                        Content="{Binding ToggleText}"
+                                                        Style="{StaticResource Button.Tiny}"
+                                                        Command="{Binding ToggleCommand}"
+                                                        IsEnabled="{Binding CanToggle}"
+                                                        AutomationProperties.Name="{Binding ToggleAccessibleName}" />
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold"
+                                                               TextWrapping="Wrap" />
+                                                    <TextBlock Text="{Binding Description}" TextWrapping="Wrap" />
+                                                </StackPanel>
+                                            </DockPanel>
+                                            <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                                <Border Style="{StaticResource PatchStateChip}">
+                                                    <TextBlock Text="{Binding StateText}" FontSize="12"
+                                                               FontWeight="SemiBold" />
+                                                </Border>
+                                                <TextBlock Text="{Binding RevisionText}" Margin="8,0,0,0"
+                                                           VerticalAlignment="Center"
+                                                           Style="{StaticResource Text.Muted}" />
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding ReasonText}" Margin="0,4,0,0"
+                                                       Style="{StaticResource Text.Muted}" TextWrapping="Wrap"
+                                                       Visibility="{Binding ReasonText, Converter={StaticResource StringToVis}}" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
         </Grid>
 
         <Grid Grid.Row="1" Visibility="{Binding IsSavedListsSelected, Converter={StaticResource BoolToVis}}">

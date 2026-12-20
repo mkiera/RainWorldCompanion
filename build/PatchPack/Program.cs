@@ -6,7 +6,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using RainWorldCompanion.LiveProtocol;
 
-const string defaultAssembly = "src/RWCompanion.Patches/bin/Release/net48/RWCompanion.Patches.dll";
+const string catalogName = "catalog.rwcatalog";
 
 try
 {
@@ -19,21 +19,25 @@ try
             WriteNew(output, JsonSerializer.SerializeToUtf8Bytes(new { modulus = source.Modulus, exponent = source.Exponent }));
             break;
         }
-        case ["sign", var keyFile, var revision, var output, .. var options] when options.Length <= 2:
+        case ["prepare", var keyFile, var revision, var folder, .. var changes]:
         {
-            var assembly = ReadLimited(options.ElementAtOrDefault(0) ?? defaultAssembly, PatchPackStore.MaximumAssemblyBytes);
-            var minimumApi = options.Length == 2 ? PositiveNumber(options[1]) : PatchPackInstallation.LoaderApi;
-            var number = PositiveNumber(revision);
             using var key = ReadKey(keyFile);
-            var package = PatchPackStore.CreatePackage(assembly, number, minimumApi, key);
+            Prepare(key, PositiveNumber(revision), folder, changes);
+            break;
+        }
+        case ["sign", var keyFile, var modId, var revision, var output, var assembly, .. var options] when options.Length <= 1:
+        {
+            using var key = ReadKey(keyFile);
+            var api = options.Length == 1 ? PositiveNumber(options[0]) : PatchPackInstallation.LoaderApi;
+            var package = Sign(key, modId, PositiveNumber(revision), assembly, api);
             Inspect(package, key.ExportParameters(false));
             WriteNew(output, package);
             break;
         }
-        case ["withdraw", var keyFile, var revision, var output]:
+        case ["withdraw", var keyFile, var modId, var revision, var output]:
         {
             using var key = ReadKey(keyFile);
-            var package = PatchPackStore.CreateWithdrawal(PositiveNumber(revision), key);
+            var package = PatchPackStore.CreateWithdrawal(PositiveNumber(revision), key, ModId(modId));
             Inspect(package, key.ExportParameters(false));
             WriteNew(output, package);
             break;
@@ -46,17 +50,23 @@ try
                 Modulus = key.RootElement.GetProperty("modulus").GetBytesFromBase64(),
                 Exponent = key.RootElement.GetProperty("exponent").GetBytesFromBase64()
             };
-            Inspect(ReadLimited(packageFile, PatchPackStore.MaximumPackageBytes), publicKey);
+            if (Path.GetExtension(packageFile).Equals(".rwcatalog", StringComparison.OrdinalIgnoreCase))
+                InspectCatalog(packageFile, publicKey);
+            else
+                Inspect(ReadLimited(packageFile, PatchPackStore.MaximumPackageBytes), publicKey);
             break;
         }
         default:
             Console.Error.WriteLine($"""
                 Run from the repository root with dotnet run --project build/PatchPack --
                   public-key <key.pem> <public.json>
-                  sign <private.pem> <revision> <output.rwpack> [assembly.dll] [minimumLoaderApi]
-                  withdraw <private.pem> <revision> <output.rwpack>
-                  verify <public.json> <pack.rwpack>
-                Signing uses the Release build of RWCompanion.Patches and loader API {PatchPackInstallation.LoaderApi} by default.
+                  prepare <private.pem> <catalogRevision> <newFolder> (--initial | --previous <folder>) <changes...>
+                    --pack <modId> <revision> <assembly.dll> [--api N]
+                    --withdraw <modId> <revision>
+                  sign <private.pem> <modId> <revision> <output.rwpack> <assembly.dll> [minimumLoaderApi]
+                  withdraw <private.pem> <modId> <revision> <output.rwpack>
+                  verify <public.json> <catalog.rwcatalog | pack.rwpack>
+                Signing uses loader API {PatchPackInstallation.LoaderApi} by default.
                 Existing files are never overwritten.
                 """);
             return args is ["--help"] ? 0 : 2;
@@ -74,6 +84,9 @@ catch (Exception error) when (error is IOException or InvalidDataException or Un
 static int PositiveNumber(string text) =>
     int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number > 0
         ? number : throw new ArgumentException("Revision and minimum loader API must be positive integers.");
+
+static string ModId(string value) => PatchCatalogEntry.ValidModId(value)
+    ? value.ToLowerInvariant() : throw new ArgumentException("Expected a valid target mod ID.");
 
 static RSA ReadKey(string path)
 {
@@ -116,17 +129,121 @@ static void WriteNew(string path, byte[] bytes)
     Console.WriteLine($"Created {path} ({bytes.Length} bytes)");
 }
 
-static void Inspect(byte[] package, RSAParameters key)
+static byte[] Sign(RSA key, string modId, int revision, string path, int api)
+{
+    var assembly = ReadLimited(path, PatchPackStore.MaximumAssemblyBytes);
+    return PatchPackStore.CreatePackage(assembly, revision, api, key, ModId(modId));
+}
+
+static void Prepare(RSA key, int revision, string folder, string[] changes)
+{
+    var publicKey = key.ExportParameters(false);
+    string? previous = null;
+    var entries = new Dictionary<string, PatchCatalogEntry>(StringComparer.OrdinalIgnoreCase);
+    int i;
+    if (changes is ["--previous", var source, ..])
+    {
+        previous = source;
+        var catalog = PatchCatalog.Verify(ReadLimited(Path.Combine(source, catalogName), PatchCatalog.MaximumBytes), publicKey);
+        if (revision <= catalog.Revision) throw new InvalidDataException("Increase the catalog revision.");
+        foreach (var entry in catalog.Entries) entries.Add(entry.ModId, entry);
+        i = 2;
+    }
+    else if (changes is ["--initial", ..]) i = 1;
+    else throw new ArgumentException("Pass --initial for the first publication or --previous <folder> for an update.");
+
+    var target = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+    if (Directory.Exists(target) || File.Exists(target)) throw new IOException("Use a new output folder.");
+    var staging = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
+    var changed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    try
+    {
+        Directory.CreateDirectory(staging);
+        while (i < changes.Length)
+        {
+            if (changes.Length - i < 3) throw new ArgumentException("Expected a change, mod ID and revision.");
+            var action = changes[i++];
+            var modId = ModId(changes[i++]);
+            int number = PositiveNumber(changes[i++]);
+            if (!changed.Add(modId)) throw new ArgumentException($"Duplicate change for {modId}.");
+            if (entries.TryGetValue(modId, out var old) && number <= old.Revision)
+                throw new ArgumentException($"Increase the revision for {modId} beyond {old.Revision}.");
+
+            byte[] package;
+            if (action == "--withdraw") package = PatchPackStore.CreateWithdrawal(number, key, modId);
+            else if (action == "--pack" && i < changes.Length)
+            {
+                var assembly = changes[i++];
+                int api = PatchPackInstallation.LoaderApi;
+                if (i + 1 < changes.Length && changes[i] == "--api")
+                {
+                    api = PositiveNumber(changes[i + 1]);
+                    i += 2;
+                }
+                package = Sign(key, modId, number, assembly, api);
+            }
+            else throw new ArgumentException("Expected --pack <modId> <revision> <assembly.dll> or --withdraw <modId> <revision>.");
+
+            var pack = PatchPackStore.Verify(package, publicKey, int.MaxValue);
+            var entry = new PatchCatalogEntry
+            {
+                ModId = pack.ModId, Revision = pack.Revision, MinimumLoaderApi = pack.MinimumLoaderApi,
+                Sha256 = PatchCatalogEntry.Hash(package)
+            };
+            entries[entry.ModId] = entry;
+            File.WriteAllBytes(Path.Combine(staging, entry.FileName), package);
+        }
+
+        if (changed.Count == 0) throw new ArgumentException("Specify at least one --pack or --withdraw.");
+        if (previous != null)
+        {
+            foreach (var entry in entries.Values.Where(e => !changed.Contains(e.ModId)))
+                File.WriteAllBytes(Path.Combine(staging, entry.FileName),
+                    ReadLimited(Path.Combine(previous, entry.FileName), PatchPackStore.MaximumPackageBytes));
+        }
+        var next = new PatchCatalog { Revision = revision, Entries = entries.Values.OrderBy(e => e.ModId, StringComparer.Ordinal).ToArray() };
+        var path = Path.Combine(staging, catalogName);
+        File.WriteAllBytes(path, PatchCatalog.Sign(next, key));
+        InspectCatalog(path, publicKey);
+        Directory.Move(staging, target);
+        Console.WriteLine($"Prepared {target}. Changed {changed.Count}, reused {entries.Count - changed.Count}.");
+    }
+    finally
+    {
+        if (Directory.Exists(staging)) Directory.Delete(staging, true);
+    }
+}
+
+static void InspectCatalog(string path, RSAParameters key)
+{
+    var catalog = PatchCatalog.Verify(ReadLimited(path, PatchCatalog.MaximumBytes), key);
+    foreach (var entry in catalog.Entries)
+    {
+        var file = Path.Combine(Path.GetDirectoryName(path)!, entry.FileName);
+        var package = ReadLimited(file, PatchPackStore.MaximumPackageBytes);
+        var pack = Inspect(package, key);
+        if (entry.Sha256 != PatchCatalogEntry.Hash(package) || pack.ModId != entry.ModId
+            || pack.Revision != entry.Revision || pack.MinimumLoaderApi != entry.MinimumLoaderApi)
+            throw new InvalidDataException($"The catalog entry for {entry.ModId} does not match its pack.");
+    }
+    Console.WriteLine($"Verified catalog {catalog.Revision} with {catalog.Entries.Length} entries.");
+}
+
+static VerifiedPatchPack Inspect(byte[] package, RSAParameters key)
 {
     var pack = PatchPackStore.Verify(package, key, int.MaxValue);
+    if (!PatchCatalogEntry.ValidModId(pack.ModId)) throw new InvalidDataException("The pack has no target mod ID.");
     if (pack.Withdrawn)
     {
-        Console.WriteLine($"Verified pack {pack.Revision}, all patches withdrawn");
-        return;
+        Console.WriteLine($"Verified withdrawal of {pack.ModId} at revision {pack.Revision}");
+        return pack;
     }
     // Read the signed assembly's metadata without executing patch code in the publisher.
     using var image = new PEReader(new MemoryStream(pack.AssemblyBytes, writable: false));
     var metadata = image.GetMetadataReader();
+    var modId = ReadModId(metadata);
+    if (!string.Equals(modId, pack.ModId, StringComparison.OrdinalIgnoreCase))
+        throw new InvalidDataException($"Assembly target {modId} does not match pack target {pack.ModId}.");
     var names = new List<string>();
     foreach (var handle in metadata.TypeDefinitions)
     {
@@ -152,7 +269,28 @@ static void Inspect(byte[] package, RSAParameters key)
     }
     if (names.Count == 0 || names.Count > ModPatchReport.MaximumPatches)
         throw new InvalidDataException($"Expected 1 to {ModPatchReport.MaximumPatches} concrete patch types.");
-    Console.WriteLine($"Verified pack {pack.Revision}, minimum loader API {pack.MinimumLoaderApi}, {names.Count} patch types");
+    Console.WriteLine($"Verified {pack.ModId} revision {pack.Revision}, minimum loader API {pack.MinimumLoaderApi}");
     foreach (var name in names) Console.WriteLine($"  {name}");
-    Console.WriteLine($"SHA-256 {Convert.ToHexString(SHA256.HashData(package))}");
+    Console.WriteLine($"SHA-256 {PatchCatalogEntry.Hash(package)}");
+    return pack;
+}
+
+static string ReadModId(MetadataReader metadata)
+{
+    string? id = null;
+    foreach (var handle in metadata.GetAssemblyDefinition().GetCustomAttributes())
+    {
+        var attribute = metadata.GetCustomAttribute(handle);
+        if (attribute.Constructor.Kind != HandleKind.MemberReference) continue;
+        var ctor = metadata.GetMemberReference((MemberReferenceHandle)attribute.Constructor);
+        if (ctor.Parent.Kind != HandleKind.TypeReference) continue;
+        var type = metadata.GetTypeReference((TypeReferenceHandle)ctor.Parent);
+        if (metadata.GetString(type.Namespace) != "System.Reflection"
+            || metadata.GetString(type.Name) != nameof(AssemblyMetadataAttribute)) continue;
+        var value = metadata.GetBlobReader(attribute.Value);
+        if (value.ReadUInt16() != 1 || value.ReadSerializedString() != "ModId") continue;
+        if (id != null) throw new InvalidDataException("The assembly declares more than one ModId.");
+        id = value.ReadSerializedString() ?? "";
+    }
+    return id ?? throw new InvalidDataException("The patch project must declare ModId in AssemblyMetadata.");
 }
