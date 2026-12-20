@@ -23,7 +23,31 @@ For another mod, create a separate .NET Framework 4.8 project under `src` with i
 
 Read the definitions once with `PatchManifest.Read(typeof(MyPatch).Assembly)`. The publisher reads the same resource without loading the DLL. It signs the descriptions and code together. The loader checks each patch’s `Definition` against the signed copy.
 
-## Prepare a release
+## Publish an update
+
+Run the publisher from a clean Linux checkout after committing the tested fix and pushing its source. Use Python 3.11 or later, the .NET SDK, SOPS and an authenticated GitHub CLI with release access. Set the local Git option `patchpack.signingFile` once to the absolute path of the encrypted SOPS file containing `RWC_PATCH_SIGNING_KEY`. The signer reads the PEM through a pipe.
+
+```sh
+python3 build/PatchPack/publish.py publish henpemaz_rainmeadow
+```
+
+Replace the final argument with the mod's Remix ID. The publisher finds its project under `src` by the `ModId` assembly metadata. It verifies the public feed, builds that project and signs the next pack and catalog revisions. It leaves the other packs unchanged. If no patch was added, removed or revised, the feed stays as it was. Increase a patch's revision even for a code-only fix.
+
+The publisher checks the uploaded pack and pending catalog before changing the public catalog. It keeps the previous catalog as `catalog-N.rwcatalog`, records the source commit in the asset labels and checks the public downloads again. Add `--dry-run` to any command to prepare and verify without an upload. Run `python3 build/PatchPack/test_publish.py` to test publication with OpenSSL, a temporary key and a local release.
+
+## Recover a release
+
+Restore the previous signed pack for one mod with this command.
+
+```sh
+python3 build/PatchPack/publish.py rollback henpemaz_rainmeadow
+```
+
+Rollback republishes the previous pack with higher pack and catalog revisions so players who installed the faulty version receive the correction. If this is the first pack, use `withdraw` in place of `rollback` to disable the whole pack. To withdraw a single fix, remove its definition and code and publish the updated pack.
+
+If publication stops, check the public catalog before retrying. A retry can reuse matching staged files. If the process stopped between catalog renames, the next publication verifies and restores the archived catalog before retrying.
+
+## Manual preparation and initial setup
 
 Run from the repository root. Set `KEY` to the path of the private RSA key outside the checkout. On Linux, use `/dev/stdin` as the path to pass PEM data through a pipe. Keep the private key out of the release. The app and Game Hook use the public key in `build/PatchPack/public-key.json`. The `public-key` command exports a public key to a new file for initial setup.
 
