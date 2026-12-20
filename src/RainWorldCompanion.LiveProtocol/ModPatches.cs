@@ -17,13 +17,14 @@ public sealed class PatchDefinition
     public string AssemblyName { get; set; } = "";
     public string[] ModuleIds { get; set; } = Array.Empty<string>();
     public int Revision { get; set; }
+    public int Number { get; set; }
     public string Scope { get; set; } = "local";
 
     public static bool ValidId(string? id) => id is { Length: > 0 and <= 80 }
         && id.All(c => c is >= 'a' and <= 'z' or >= '0' and <= '9' or '.' or '-' or '_');
 
     public bool IsValid() =>
-        ValidId(Id) && Revision > 0 && Scope is "local" or "host" or "owner" or "shared"
+        ValidId(Id) && Number >= 0 && Revision > 0 && Scope is "local" or "host" or "owner" or "shared"
         && ValidText(ModId, ProtocolInfo.MaximumModIdLength) && ValidText(AssemblyName, 128)
         && ValidText(Name, 96) && ValidText(Description, 320)
         && ModuleIds is { Length: > 0 and <= 32 }

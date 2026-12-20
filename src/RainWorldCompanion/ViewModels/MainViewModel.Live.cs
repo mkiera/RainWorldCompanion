@@ -9,6 +9,7 @@ using RainWorldCompanion.Core.CompanionMods;
 using RainWorldCompanion.Core.Live;
 using RainWorldCompanion.Core.Mods;
 using RainWorldCompanion.Core.ModPatches;
+using RainWorldCompanion.Core.Telemetry;
 using RainWorldCompanion.Core.Updates;
 using RainWorldCompanion.LiveProtocol;
 using RainWorldCompanion.Views;
@@ -64,6 +65,7 @@ public sealed partial class MainViewModel
     private bool _livePolling;
     private DateTimeOffset _nextModUpdate;
     private string _patchUpdateStatus = "Not checked";
+    private readonly PatchCounts _patchCounts = new();
     private DateTimeOffset _nextModSetupAttempt;
     private bool _modUpdateDeferred;
     private bool _modRemovalDeferred;
@@ -166,6 +168,17 @@ public sealed partial class MainViewModel
         TryRecordLiveDiagnostic(() => _logStreamingCoordinator?.ObserveLiveSnapshot(
             status == LiveConnectionStatus.Connected ? snapshot : null));
         Live.AdoptConnection(status, snapshot, IsGameRunning);
+        if (status == LiveConnectionStatus.Connected && snapshot?.ModPatches is { } report
+            && _telemetry is not null && _settings.TelemetryEnabled && _settings.PatchCountsEnabled && TelemetryPing.Enabled)
+        {
+            if (!Guid.TryParseExact(_settings.PatchCountSeed, "N", out var seed) || seed == Guid.Empty)
+            {
+                seed = Guid.NewGuid();
+                PersistSetting(s => s.PatchCountSeed = seed.ToString("N"));
+            }
+            foreach (var payload in _patchCounts.Observe(report, seed))
+                _ = _telemetry.SendPatchAsync(payload, _shutdown.Token);
+        }
         Live.AdoptLogStreaming(_logStreamingCoordinator?.Snapshot());
     }
 

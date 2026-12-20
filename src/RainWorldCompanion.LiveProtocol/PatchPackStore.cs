@@ -17,6 +17,7 @@ public sealed class VerifiedPatchPack
     public int Revision { get; }
     public int MinimumLoaderApi { get; }
     public byte[] AssemblyBytes { get; }
+    public bool Withdrawn => AssemblyBytes.Length == 0;
 }
 
 public sealed class PatchPackStore
@@ -52,9 +53,17 @@ public sealed class PatchPackStore
 
     public static byte[] CreatePackage(byte[] assemblyBytes, int revision, int minimumLoaderApi, RSA signingKey)
     {
+        if (assemblyBytes.Length is 0 or > MaximumAssemblyBytes) throw new ArgumentOutOfRangeException(nameof(assemblyBytes));
+        return Sign(assemblyBytes, revision, minimumLoaderApi, signingKey);
+    }
+
+    public static byte[] CreateWithdrawal(int revision, RSA signingKey) =>
+        Sign(Array.Empty<byte>(), revision, 1, signingKey);
+
+    private static byte[] Sign(byte[] assemblyBytes, int revision, int minimumLoaderApi, RSA signingKey)
+    {
         if (revision < 1) throw new ArgumentOutOfRangeException(nameof(revision));
         if (minimumLoaderApi < 1) throw new ArgumentOutOfRangeException(nameof(minimumLoaderApi));
-        if (assemblyBytes.Length is 0 or > MaximumAssemblyBytes) throw new ArgumentOutOfRangeException(nameof(assemblyBytes));
         if (signingKey.KeySize < 2048) throw new ArgumentException("Patch signing requires at least 2048 bits.", nameof(signingKey));
         var envelope = new Package
         {
@@ -78,7 +87,7 @@ public sealed class PatchPackStore
         try
         {
             var assembly = Convert.FromBase64String(envelope.Assembly);
-            if (assembly.Length is 0 or > MaximumAssemblyBytes || envelope.Sha256 != Hash(assembly))
+            if (assembly.Length > MaximumAssemblyBytes || envelope.Sha256 != Hash(assembly))
                 throw new InvalidDataException("The patch assembly does not match its manifest.");
             using var rsa = RSA.Create();
             rsa.ImportParameters(new RSAParameters { Modulus = publicKey.Modulus, Exponent = publicKey.Exponent });
@@ -206,18 +215,18 @@ public sealed class PatchPackStore
     {
         using var lease = Acquire();
         var state = ReadState();
-        if (state.Active == 0 || (state.Trial == 0 && state.Pending == 0 && state.Previous == 0)) return false;
+        if (state.Active == 0 && state.Trial == 0 && state.Pending == 0) return false;
         int cancelled = state.Pending;
         int trial = state.Trial;
         int retired = state.Active;
         state.Trial = state.Pending = 0;
         state.Pinned = true;
-        if (state.Previous != 0)
+        if (trial == 0 && cancelled == 0)
         {
             state.Active = state.Previous;
             state.Previous = 0;
         }
-        if (ReadPack(state.Active).MinimumLoaderApi > _loaderApi) return false;
+        if (state.Active != 0 && ReadPack(state.Active).MinimumLoaderApi > _loaderApi) return false;
         Save(state, cancelled, retired, trial);
         return true;
     }

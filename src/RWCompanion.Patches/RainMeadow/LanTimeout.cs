@@ -10,6 +10,7 @@ public sealed class LanTimeout : IModPatch
     public PatchDefinition Definition { get; } = new()
     {
         Id = "rainmeadow.lan-timeout",
+        Number = 1,
         Name = "Rain Meadow LAN timeout",
         Description = "Count at most one heartbeat toward a LAN timeout when a long frame delays incoming packets.",
         ModId = "henpemaz_rainmeadow",

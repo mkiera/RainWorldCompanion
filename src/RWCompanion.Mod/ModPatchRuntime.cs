@@ -71,15 +71,24 @@ internal sealed class ModPatchRuntime(Action<string> warn) : IDisposable
         }
         var pack = PatchPackSource.Load();
         _revision = pack.Revision;
+        // A signed withdrawal supersedes even the fixes bundled with the hook.
+        if (pack.AssemblyBytes.Length == 0)
+        {
+            PatchPackSource.Confirm(_revision);
+            Report = new ModPatchReport { PackRevision = _revision };
+            return false;
+        }
         var assembly = Assembly.Load(pack.AssemblyBytes);
         var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var numbers = new HashSet<int>();
         foreach (var type in assembly.GetTypes().Where(t => !t.IsAbstract && typeof(IModPatch).IsAssignableFrom(t)))
         {
             if (_entries.Count >= ModPatchReport.MaximumPatches)
                 throw new InvalidDataException("Too many patches in this pack.");
             var patch = (IModPatch)Activator.CreateInstance(type)!;
             var definition = patch.Definition;
-            if (definition == null || !definition.IsValid() || !ids.Add(definition.Id))
+            if (definition == null || !definition.IsValid() || !ids.Add(definition.Id)
+                || definition.Number > 0 && !numbers.Add(definition.Number))
                 throw new InvalidDataException("Invalid or duplicate patch definition for " + type.FullName);
             _entries.Add(new Entry(patch, LiveJson.Deserialize<PatchDefinition>(LiveJson.Serialize(definition))));
         }

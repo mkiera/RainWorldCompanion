@@ -251,6 +251,8 @@ public sealed class SettingsStore
         settings.LastUpdateCheckUtc = ReadTimestamp(root, "lastUpdateCheckUtc");
         settings.InstallId = ReadString(root, "installId", settings.InstallId);
         settings.TelemetryEnabled = ReadBool(root, "telemetryEnabled", settings.TelemetryEnabled);
+        settings.PatchCountsEnabled = ReadBool(root, "patchCountsEnabled", false);
+        settings.PatchCountSeed = ReadString(root, "patchCountSeed", "");
         settings.LastSeenChangelogVersion = ReadString(root, "lastSeenChangelogVersion", settings.LastSeenChangelogVersion);
         settings.WindowWidth = ReadDoubleOrNull(root, "windowWidth");
         settings.WindowHeight = ReadDoubleOrNull(root, "windowHeight");

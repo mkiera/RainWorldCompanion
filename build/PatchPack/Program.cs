@@ -30,6 +30,14 @@ try
             WriteNew(output, package);
             break;
         }
+        case ["withdraw", var keyFile, var revision, var output]:
+        {
+            using var key = ReadKey(keyFile);
+            var package = PatchPackStore.CreateWithdrawal(PositiveNumber(revision), key);
+            Inspect(package, key.ExportParameters(false));
+            WriteNew(output, package);
+            break;
+        }
         case ["verify", var keyFile, var packageFile]:
         {
             using var key = JsonDocument.Parse(ReadLimited(keyFile, 16384));
@@ -46,6 +54,7 @@ try
                 Run from the repository root with dotnet run --project build/PatchPack --
                   public-key <key.pem> <public.json>
                   sign <private.pem> <revision> <output.rwpack> [assembly.dll] [minimumLoaderApi]
+                  withdraw <private.pem> <revision> <output.rwpack>
                   verify <public.json> <pack.rwpack>
                 Signing uses the Release build of RWCompanion.Patches and loader API {PatchPackInstallation.LoaderApi} by default.
                 Existing files are never overwritten.
@@ -110,6 +119,11 @@ static void WriteNew(string path, byte[] bytes)
 static void Inspect(byte[] package, RSAParameters key)
 {
     var pack = PatchPackStore.Verify(package, key, int.MaxValue);
+    if (pack.Withdrawn)
+    {
+        Console.WriteLine($"Verified pack {pack.Revision}, all patches withdrawn");
+        return;
+    }
     // Read the signed assembly's metadata without executing patch code in the publisher.
     using var image = new PEReader(new MemoryStream(pack.AssemblyBytes, writable: false));
     var metadata = image.GetMetadataReader();

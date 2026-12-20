@@ -138,6 +138,37 @@ public sealed class PatchPackStoreTests : IDisposable
         Assert.Null(Store.Load());
     }
 
+    [Fact]
+    public void A_signed_withdrawal_suppresses_the_bundle_until_a_newer_revision_arrives()
+    {
+        Store.Stage(Pack(2));
+        Store.Confirm(Store.Load()!.Revision);
+        var withdrawal = PatchPackStore.CreateWithdrawal(3, _signer);
+        Assert.True(Store.Stage(withdrawal));
+        Assert.True(Store.Load()!.Withdrawn);
+        Store.Confirm(3);
+        Assert.True(Store.Load()!.Withdrawn);
+        Assert.False(Store.Stage(Pack(2)));
+        Assert.True(Store.Stage(Pack(4)));
+        Assert.False(Store.Load()!.Withdrawn);
+    }
+
+    [Fact]
+    public void Rollback_cancels_an_update_before_falling_back_to_the_bundle()
+    {
+        Store.Stage(Pack(2));
+        Store.Confirm(Store.Load()!.Revision);
+        Store.Stage(Pack(3));
+        Assert.True(Store.Rollback());
+        Assert.Equal(2, Store.Load()!.Revision);
+        Assert.True(Store.Rollback());
+        Assert.Null(Store.Load());
+        Assert.True(Store.Pinned);
+        Store.Unpin();
+        Assert.False(Store.Stage(Pack(3)));
+        Assert.True(Store.Stage(Pack(4)));
+    }
+
     public void Dispose()
     {
         _signer.Dispose();
