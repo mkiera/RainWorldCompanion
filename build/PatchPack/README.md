@@ -6,7 +6,7 @@ A new fix changes the catalog and its mod’s pack. Update Game Hook only when a
 
 ## Add a fix
 
-1. For Rain Meadow, add a `patch` element to `src/RWCompanion.Patches/RainMeadow/patches.xml`. Use a permanent ID unique across all mods, an unused positive number in this pack and revision 1. Increase the patch revision when its behavior or supported builds change.
+1. For Rain Meadow, add a `patch` element to `src/RWCompanion.Patches/RainMeadow/patches.xml`. Give the fix a permanent ID and a permanent positive number. Both must be unique across all mods. Check past releases too. Never reuse a retired ID or number. Start at revision 1 and increase the revision when the behavior or supported builds change.
 2. Check the target assembly and module IDs. Each patch uses all listed builds by default. To limit a fix to a subset, set its `modules` attribute to the tested module IDs separated by spaces.
 3. Implement `MeadowPatch` with the same number. Return a handle that removes only your own hooks. Undo partial changes before throwing. Use local scope only for fixes that can run with unpatched peers. The loader skips host, owner and shared scope until it can check peer support.
 4. Test each target build, an unsupported build, the mod disabled and removal of the patch. For online mods, test with a peer using the original build.

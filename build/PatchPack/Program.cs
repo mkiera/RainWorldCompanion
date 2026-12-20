@@ -222,14 +222,19 @@ static void InspectCatalog(string path, RSAParameters key)
 {
     var catalog = PatchCatalog.Verify(ReadLimited(path, PatchCatalog.MaximumBytes), key);
     var patchIds = new HashSet<string>(StringComparer.Ordinal);
+    var patchNumbers = new HashSet<int>();
     foreach (var entry in catalog.Entries)
     {
         var file = Path.Combine(Path.GetDirectoryName(path)!, entry.FileName);
         var package = ReadLimited(file, PatchPackStore.MaximumPackageBytes);
         var pack = Inspect(package, key);
         foreach (var definition in pack.Definitions)
+        {
             if (!patchIds.Add(definition.Id))
                 throw new InvalidDataException($"Multiple packs use the patch ID {definition.Id}.");
+            if (!patchNumbers.Add(definition.Number))
+                throw new InvalidDataException($"Multiple packs use patch number {definition.Number}.");
+        }
         if (entry.Sha256 != PatchCatalogEntry.Hash(package) || pack.ModId != entry.ModId
             || pack.Revision != entry.Revision || pack.MinimumLoaderApi != entry.MinimumLoaderApi)
             throw new InvalidDataException($"The catalog entry for {entry.ModId} does not match its pack.");
