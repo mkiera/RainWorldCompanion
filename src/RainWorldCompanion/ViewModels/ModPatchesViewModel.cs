@@ -101,6 +101,8 @@ public sealed partial class ModPatchGroupViewModel : ObservableObject
         ? $"{Name} ({ActiveCount} of {Patches.Count} active)"
         : $"{Name} ({ModPatchesViewModel.Count(Patches.Count)})";
 
+    public override string ToString() => Title;
+
     public string PackText { get; internal set; } = "";
 
     public bool CanRollback { get; internal set; }
