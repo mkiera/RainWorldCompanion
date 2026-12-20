@@ -14,7 +14,7 @@ worded as things ended up. The pre-release sections stay for their tags.
 ## Unreleased
 
 - Companion downloads patches for each enabled mod separately from app and Game Hook updates, leaving your mod files untouched. In Mods, click a mod to see its patches and turn individual fixes on or off.
-- Rain Meadow guests with the patch keep their carried item after sleeping. If only the host has the patch, the game removes the extra shelter copy once it confirms the guest kept the original.
+- Rain Meadow guests with the patch keep their carried item after sleeping or restarting the next cycle. If only the host has the patch, the game removes the extra shelter copy once it confirms the guest kept the original.
 - Rain Meadow 1.17.2 patches help guests rejoin after leaving a gate, keep Story ending progress and prevent duplicate spear hits and popcorn plants. They also stop the game getting stuck if you disconnect in the Story or Menagerie lobby menu.
 
 ## 1.5.2 - 2026-12-20
