@@ -22,7 +22,7 @@ internal sealed class PatchPackSource(string modId)
             ?? throw new InvalidDataException("The bundled patch assembly is missing.");
         using var buffer = new MemoryStream();
         stream.CopyTo(buffer);
-        Revision = 1;
+        Revision = 2;
         return buffer.ToArray();
     }
 

@@ -3,6 +3,9 @@
     <TargetFramework>net48</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\RWCompanion.Mod\GameAccess.cs" Link="GameAccess.cs" />
+    <Compile Include="..\RWCompanion.Mod\LocalSaveProtection.cs" Link="LocalSaveProtection.cs" />
+    <Compile Include="..\RainWorldCompanion.Core\Saves\SaveReferencePair.cs" Link="SaveReferencePair.cs" />
     <AssemblyMetadata Include="ModId" Value="henpemaz_rainmeadow" />
     <ProjectReference Include="..\RainWorldCompanion.LiveProtocol\RainWorldCompanion.LiveProtocol.csproj" />
     <PackageReference Include="HarmonyX" Version="2.5.5" IncludeAssets="compile" PrivateAssets="all" />

@@ -1,6 +1,6 @@
 param(
     [string]$Configuration = 'Release',
-    [string]$ModVersion = '1.1.0',
+    [string]$ModVersion = '1.2.0',
     [string]$Channel = 'stable',
     [string]$OutputDirectory,
     [switch]$SkipBuild

@@ -1,15 +1,12 @@
 using System.Reflection;
 using System.Reflection.Emit;
 using HarmonyLib;
-using RainWorldCompanion.LiveProtocol;
 
 namespace RWCompanion.Patches.RainMeadow;
 
-public sealed class LanTimeout : IModPatch
+public sealed class LanTimeout() : MeadowPatch(1)
 {
-    public PatchDefinition Definition { get; } = LanTimeoutDefinition.Create();
-
-    public IDisposable Apply(Assembly target)
+    protected override void Install(Harmony harmony, Assembly target)
     {
         var manager = target.GetType("RainMeadow.UDPPeerManager", throwOnError: true)!;
         var update = manager.GetMethod("Update", BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly,
@@ -17,22 +14,7 @@ public sealed class LanTimeout : IModPatch
         if (update == null || update.ReturnType != typeof(void))
             throw new MissingMethodException(manager.FullName, "Update");
 
-        var harmony = new Harmony("rwcompanion." + Definition.Id);
-        try
-        {
-            harmony.Patch(update, transpiler: new HarmonyMethod(typeof(LanTimeout), nameof(LimitTimeout)));
-            return new Registration(harmony);
-        }
-        catch
-        {
-            harmony.UnpatchSelf();
-            throw;
-        }
-    }
-
-    private sealed class Registration(Harmony harmony) : IDisposable
-    {
-        public void Dispose() => harmony.UnpatchSelf();
+        harmony.Patch(update, transpiler: new HarmonyMethod(typeof(LanTimeout), nameof(LimitTimeout)));
     }
 
     private static IEnumerable<CodeInstruction> LimitTimeout(IEnumerable<CodeInstruction> instructions)

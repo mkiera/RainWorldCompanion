@@ -1,4 +1,5 @@
 using BepInEx;
+using HarmonyLib;
 using RainWorldCompanion.LiveProtocol;
 using UnityEngine;
 
@@ -27,6 +28,8 @@ public sealed class Plugin : BaseUnityPlugin
     private MeadowHostControl? _hostControl;
     private ActiveModInventory? _activeModInventory;
     private ModPatchRuntime? _modPatches;
+    private Harmony? _modInitHook;
+    private static Action? _beforeModInit;
     private readonly FramePerformanceSampler _performance = new();
     private Func<bool>? _readGamePaused;
 
@@ -41,9 +44,42 @@ public sealed class Plugin : BaseUnityPlugin
         _logBridge.Start();
         LocalSaveHook.Install(() => _enabledMods.Contains("rwcompanion", StringComparer.OrdinalIgnoreCase), message => Logger.LogWarning(message));
         SaveSyncHook.Install(_transport, () => _enabledMods.Contains("rwcompanion", StringComparer.OrdinalIgnoreCase), message => Logger.LogInfo(message));
+        try
+        {
+            // Some mods read their data before the first Update with the final mod list.
+            var init = GameAccess.FindType("ModManager")?.GetMethod("WrapModInitHooks", Type.EmptyTypes);
+            if (init?.IsStatic != true) throw new MissingMethodException("ModManager.WrapModInitHooks");
+            _beforeModInit = () =>
+            {
+                try { ObservePatches(); }
+                catch (Exception error) { Logger.LogWarning("Could not start mod patches: " + error.GetBaseException().Message); }
+            };
+            _modInitHook = new Harmony("rwcompanion.patchinit");
+            _modInitHook.Patch(init, prefix: new HarmonyMethod(typeof(Plugin), nameof(BeforeModInit)));
+        }
+        catch (Exception error)
+        {
+            Logger.LogWarning("Early mod patches unavailable: " + error.GetBaseException().Message);
+        }
     }
+
+    private static void BeforeModInit() => _beforeModInit?.Invoke();
+
+    private object[] ObservePatches()
+    {
+        var activeMods = GameAccess.Items(GameAccess.Get(GameAccess.FindType("ModManager"), "ActiveMods")).ToArray();
+        _enabledMods = activeMods.Select(mod => GameAccess.Text(mod, "id")).ToArray();
+        if (_enabledMods.Contains("rwcompanion", StringComparer.OrdinalIgnoreCase))
+            _modPatches ??= new ModPatchRuntime(message => Logger.LogWarning(message));
+        _modPatches?.Observe(_enabledMods);
+        return activeMods;
+    }
+
     public void OnDisable()
     {
+        _beforeModInit = null;
+        _modInitHook?.UnpatchSelf();
+        _modInitHook = null;
         _modPatches?.Dispose();
         _modPatches = null;
         SaveSyncHook.Uninstall();
@@ -66,11 +102,7 @@ public sealed class Plugin : BaseUnityPlugin
         {
             if (Time.unscaledTime >= _nextSample)
             {
-                object[] activeMods = GameAccess.Items(GameAccess.Get(GameAccess.FindType("ModManager"), "ActiveMods")).ToArray();
-                _enabledMods = activeMods.Select(mod => GameAccess.Text(mod, "id")).ToArray();
-                if (_enabledMods.Contains("rwcompanion", StringComparer.OrdinalIgnoreCase))
-                    _modPatches ??= new ModPatchRuntime(message => Logger.LogWarning(message));
-                _modPatches?.Observe(_enabledMods);
+                var activeMods = ObservePatches();
                 _activeModInventory?.Observe(activeMods);
             }
             if (!_enabledMods.Contains("rwcompanion", StringComparer.OrdinalIgnoreCase))

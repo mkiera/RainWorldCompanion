@@ -20,7 +20,7 @@ public sealed class PatchPackUpdaterTests : IDisposable
         _updater = new(_client, _signer.ExportParameters(false), _temp.Path, Store);
     }
 
-    private PatchPackStore Store(string mod) => new(_temp.Resolve(mod), _signer.ExportParameters(false), 1, mod);
+    private PatchPackStore Store(string mod) => new(_temp.Resolve(mod), _signer.ExportParameters(false), PatchPackInstallation.LoaderApi, mod);
 
     private PatchCatalogEntry Pack(string mod, int revision, int api = 1, bool withdraw = false)
     {
@@ -40,9 +40,9 @@ public sealed class PatchPackUpdaterTests : IDisposable
     [Fact]
     public async Task Only_changed_enabled_compatible_mods_download_and_newly_enabled_mods_can_join_the_same_release()
     {
-        var meadow = Pack("meadow", 2);
+        var meadow = Pack("meadow", 2, PatchPackInstallation.LoaderApi);
         var other = Pack("other", 1);
-        Publish(1, meadow, other, Pack("future", 1, 2));
+        Publish(1, meadow, other, Pack("future", 1, PatchPackInstallation.LoaderApi + 1));
         Assert.Equal(1, await _updater.CheckAsync(["OTHER", "future"], default));
         Assert.Equal([Catalog, other.FileName], _feed.Requests);
         Assert.False(Directory.Exists(_temp.Resolve("meadow")));

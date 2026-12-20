@@ -19,7 +19,7 @@ public static class KnownPatchList
                 return saved;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException) { }
-        return [LanTimeoutDefinition.Create()];
+        return MeadowDefinitions.All;
     }
 
     public static PatchDefinition[] Update(PatchDefinition[] known, LiveSnapshot snapshot)

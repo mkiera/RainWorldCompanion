@@ -6,7 +6,7 @@ namespace RainWorldCompanion.LiveProtocol;
 
 public static class PatchPackInstallation
 {
-    public const int LoaderApi = 1;
+    public const int LoaderApi = 2;
     public static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "RainWorldCompanion", "mod-patches");
 

@@ -248,7 +248,29 @@ static VerifiedPatchPack Inspect(byte[] package, RSAParameters key)
     foreach (var handle in metadata.TypeDefinitions)
     {
         var type = metadata.GetTypeDefinition(handle);
-        if ((type.Attributes & TypeAttributes.Abstract) != 0) continue;
+        if ((type.Attributes & TypeAttributes.Abstract) != 0 || !ImplementsPatch(metadata, handle)) continue;
+        var name = metadata.GetString(type.Name);
+        if (type.GetGenericParameters().Count > 0 || !type.GetMethods().Select(metadata.GetMethodDefinition)
+            .Any(m => m.Attributes.HasFlag(MethodAttributes.Public) && metadata.GetString(m.Name) == ".ctor"
+                && m.GetParameters().Count == 0))
+            throw new InvalidDataException($"{name} needs a public parameterless constructor and no type parameters.");
+        names.Add(name);
+    }
+    if (names.Count == 0 || names.Count > ModPatchReport.MaximumPatches)
+        throw new InvalidDataException($"Expected 1 to {ModPatchReport.MaximumPatches} concrete patch types.");
+    Console.WriteLine($"Verified {pack.ModId} revision {pack.Revision}, minimum loader API {pack.MinimumLoaderApi}");
+    foreach (var name in names) Console.WriteLine($"  {name}");
+    Console.WriteLine($"SHA-256 {PatchCatalogEntry.Hash(package)}");
+    return pack;
+}
+
+static bool ImplementsPatch(MetadataReader metadata, TypeDefinitionHandle handle)
+{
+    var visited = new HashSet<TypeDefinitionHandle>();
+    while (!handle.IsNil)
+    {
+        if (!visited.Add(handle)) throw new InvalidDataException("Circular patch inheritance.");
+        var type = metadata.GetTypeDefinition(handle);
         foreach (var implementation in type.GetInterfaceImplementations())
         {
             var contract = metadata.GetInterfaceImplementation(implementation).Interface;
@@ -258,21 +280,12 @@ static VerifiedPatchPack Inspect(byte[] package, RSAParameters key)
                 || metadata.GetString(reference.Namespace) != typeof(IModPatch).Namespace
                 || reference.ResolutionScope.Kind != HandleKind.AssemblyReference) continue;
             var library = metadata.GetAssemblyReference((AssemblyReferenceHandle)reference.ResolutionScope);
-            if (metadata.GetString(library.Name) != typeof(IModPatch).Assembly.GetName().Name) continue;
-            var name = metadata.GetString(type.Name);
-            if (type.GetGenericParameters().Count > 0 || !type.GetMethods().Select(metadata.GetMethodDefinition)
-                .Any(m => m.Attributes.HasFlag(MethodAttributes.Public) && metadata.GetString(m.Name) == ".ctor"
-                    && m.GetParameters().Count == 0))
-                throw new InvalidDataException($"{name} needs a public parameterless constructor and no type parameters.");
-            names.Add(name);
+            if (metadata.GetString(library.Name) == typeof(IModPatch).Assembly.GetName().Name) return true;
         }
+        if (type.BaseType.Kind != HandleKind.TypeDefinition) break;
+        handle = (TypeDefinitionHandle)type.BaseType;
     }
-    if (names.Count == 0 || names.Count > ModPatchReport.MaximumPatches)
-        throw new InvalidDataException($"Expected 1 to {ModPatchReport.MaximumPatches} concrete patch types.");
-    Console.WriteLine($"Verified {pack.ModId} revision {pack.Revision}, minimum loader API {pack.MinimumLoaderApi}");
-    foreach (var name in names) Console.WriteLine($"  {name}");
-    Console.WriteLine($"SHA-256 {PatchCatalogEntry.Hash(package)}");
-    return pack;
+    return false;
 }
 
 static string ReadModId(MetadataReader metadata)
