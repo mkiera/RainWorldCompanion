@@ -296,6 +296,11 @@ public sealed class SaveLibrary
             problems.Add($"{side.FileName} is a link, so writing to it would land outside the save folder.");
         }
 
+        if (manifest.Metadata?.RecoverySha256 is not null)
+        {
+            problems.Add("Use Repair save in the library before loading this slot.");
+        }
+
         if (manifest.Metadata?.ParseError is { } parseError)
         {
             warnings.Add($"\"{entry.Name}\" cannot be read by this app ({parseError}). It will still be loaded exactly as it is.");
@@ -647,6 +652,25 @@ public sealed class SaveLibrary
 
         progress?.Report("Stored");
         return LibraryEntry.Load(directory);
+    }
+
+    public LibraryEntry StoreRepairedSlot(
+        string sourcePath, SlotMetadata metadata, string fileName, string name,
+        ModListSnapshot? mods = null, string? configsRoot = null)
+    {
+        EnsureGameNotRunning();
+        var expected = metadata.RecoverySha256 ?? throw new SaveContainerException("This slot has no repairable reference.");
+        var plan = SaveReference.PlanRepair(sourcePath, expected);
+        string temp = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllBytes(temp, plan.NewBytes);
+            return StoreSlotFrom(temp, fileName, metadata.Realm, metadata.Slot, name, null, mods, configsRoot);
+        }
+        finally
+        {
+            File.Delete(temp);
+        }
     }
 
     /// <summary>

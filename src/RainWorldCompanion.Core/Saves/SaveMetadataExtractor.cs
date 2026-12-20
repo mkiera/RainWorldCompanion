@@ -53,7 +53,7 @@ public static class SaveMetadataExtractor
     private const int MaxErrorLength = 200;
 
     // Bumped when the extractor learns to read a shape it used to reject.
-    public const int Version = 2;
+    public const int Version = 3;
 
     /// <summary>
     /// Never throws. The realm is taken from the file name, so a file read out of the save folder
@@ -106,12 +106,17 @@ public static class SaveMetadataExtractor
                 };
             }
 
+            if (container.RecoverySha256 is not null)
+            {
+                rawValue = container.Entries["save__Backup"];
+            }
+
             // A value with no digest is a raw payload, which is how the format stores several keys.
             // Reporting that as a failed checksum tells the player their save is corrupt when it is not.
             bool hasDigest = SaveChecksum.TryUnwrap(rawValue, out string payload, out bool checksumValid);
 
             // An empty payload is an untouched slot, as online_sav3 is on a fresh install.
-            return Walk(payload, fileName, slotNumber, realm, hasDigest ? checksumValid : null);
+            return Walk(payload, fileName, slotNumber, realm, hasDigest ? checksumValid : null, container.RecoverySha256);
         }
         catch (Exception ex)
         {
@@ -140,7 +145,8 @@ public static class SaveMetadataExtractor
         string fileName,
         int slotNumber,
         SaveRealm realm,
-        bool? checksumValid)
+        bool? checksumValid,
+        string? recoverySha256 = null)
     {
         // Every record is counted, not only the campaigns. A Rain Meadow online_sav often holds MAP
         // and MISCPROG records and no SAVE STATE, which without the total looks like a fresh slot.
@@ -166,6 +172,7 @@ public static class SaveMetadataExtractor
             FileName = fileName,
             Realm = realm,
             ChecksumValid = checksumValid,
+            RecoverySha256 = recoverySha256,
             Campaigns = campaigns,
             RecordCount = records,
             ParseError = null,

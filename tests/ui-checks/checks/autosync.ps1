@@ -39,7 +39,8 @@ function Show-Element($Element) {
 function Wait-Hash($Path, $Hash, $What) {
     $deadline = (Get-Date).AddSeconds(30)
     while ((Get-Date) -lt $deadline) {
-        if ((Test-Path $Path) -and (Get-Hash $Path) -eq $Hash) { return }
+        # The app replaces the file while this polls, so a read can find it missing or locked.
+        try { if ((Get-Hash $Path) -eq $Hash) { return } } catch { }
         Start-Sleep -Milliseconds 500
     }
     throw "timed out waiting for $What"
@@ -49,6 +50,18 @@ function Get-Switch($Slot) { Find-RwcElement -Name "Autosync SLOT $Slot" -Contro
 
 function Get-SwitchState($Slot) {
     (Get-RwcPattern (Get-Switch $Slot) ([System.Windows.Automation.TogglePattern]::Pattern)).Current.ToggleState
+}
+
+function Open-StartDialog($Slot) {
+    # Right after launch the window can still rebuild the slot list, and a toggle sent then is lost.
+    for ($try = 1; $try -le 3; $try++) {
+        $switch = Get-Switch $Slot
+        Show-Element $switch
+        Switch-RwcElement $switch
+        try { return Find-RwcWindow -Title 'Turn on Autosync' -TimeoutSeconds 10 }
+        catch { if ((Get-SwitchState $Slot) -ne 'Off' -or $try -eq 3) { throw } }
+        Write-Host "retrying the slot $Slot switch"
+    }
 }
 
 function Test-Selected($Dialog, $Name) {
@@ -61,8 +74,7 @@ Show-Element $switch
 Save-RwcScreenshot -Name 'autosync-off' | Out-Null
 
 # Slot 2, cancelled: nothing is written and the switch goes back to off.
-Switch-RwcElement $switch
-$dialog = Find-RwcWindow -Title 'Turn on Autosync' -TimeoutSeconds 20
+$dialog = Open-StartDialog 2
 Get-RwcTree -Scope $dialog -Name 'start-dialog-slot2-tree' | Out-Null
 $texts = Get-RwcText $dialog
 Save-RwcScreenshot -Name 'autosync-start-slot2' -Window 'Turn on Autosync' | Out-Null
@@ -74,8 +86,7 @@ Assert-Rwc ((Get-SwitchState 2) -eq 'Off') 'cancel leaves autosync off'
 Assert-Rwc ((Get-Hash $local2) -eq $emptyLocal2Hash) 'cancel leaves sav2 alone'
 
 # Slot 2, accepted: the online campaigns reach the local file.
-Switch-RwcElement (Get-Switch 2)
-$dialog = Find-RwcWindow -Title 'Turn on Autosync' -TimeoutSeconds 20
+$dialog = Open-StartDialog 2
 Find-RwcElement -Name 'Turn on Autosync' -ControlType Button -Scope $dialog | Invoke-RwcElement
 Wait-Hash $local2 $online2Hash 'sav2 to match online_sav2'
 Start-Sleep -Seconds 3
@@ -86,8 +97,7 @@ Get-RwcTree -Name 'after-slot2-tree' | Out-Null
 Save-RwcScreenshot -Name 'autosync-on-slot2' | Out-Null
 
 # Slot 1, the other direction picked by hand: online_sav holds no campaign, and the user keeps it anyway.
-Switch-RwcElement (Get-Switch 1)
-$dialog = Find-RwcWindow -Title 'Turn on Autosync' -TimeoutSeconds 20
+$dialog = Open-StartDialog 1
 Assert-Rwc (Test-Selected $dialog 'Local play  (sav)') 'slot 1 suggests the local file'
 Find-RwcElement -Name 'Swap which save is kept' -ControlType Button -Scope $dialog | Invoke-RwcElement
 Assert-Rwc (Test-Selected $dialog 'Online play  (online_sav)') 'the swap button picks the other side'
@@ -132,10 +142,7 @@ $settings.theme = 'light'
 $settings | ConvertTo-Json | Set-Content -Encoding utf8 $settingsPath
 Copy-Item (Join-Path $fixtures 'sav2.bin') (Join-Path $p.Saves 'sav3') -Force
 Start-Rwc | Out-Null
-$switch = Get-Switch 3
-Show-Element $switch
-Switch-RwcElement $switch
-$dialog = Find-RwcWindow -Title 'Turn on Autosync' -TimeoutSeconds 20
+$dialog = Open-StartDialog 3
 Get-RwcTree -Scope $dialog -Name 'start-dialog-slot3-tree' | Out-Null
 $texts = Get-RwcText $dialog
 Save-RwcScreenshot -Name 'autosync-start-slot3-light' -Window 'Turn on Autosync' | Out-Null

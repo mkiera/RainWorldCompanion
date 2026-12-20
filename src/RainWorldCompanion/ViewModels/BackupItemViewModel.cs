@@ -213,6 +213,6 @@ public sealed partial class BackupItemViewModel : ObservableObject
             }
         }
 
-        return CampaignCount.Describe(local, online);
+        return slots.Any(slot => slot.RecoverySha256 is not null) ? "Recoverable save" : CampaignCount.Describe(local, online);
     }
 }

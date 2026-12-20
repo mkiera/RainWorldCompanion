@@ -13,6 +13,12 @@ worded as things ended up. The pre-release sections stay for their tags.
 
 ## Unreleased
 
+## 1.5.2 - 2026-12-20
+
+- Companion can now recover campaigns that Rain World shows as empty after an interrupted save.
+  Repair save backs up a live slot first and creates a new library copy for a backup or library save.
+- With Companion Game Hook enabled, Rain World can resume local campaigns after an interrupted save even when Companion is closed.
+
 ## 1.5.1 - 2026-12-19
 
 - In Mods, search by name or mod ID to find a mod and turn it on or off.

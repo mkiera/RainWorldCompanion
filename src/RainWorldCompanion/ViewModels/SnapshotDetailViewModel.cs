@@ -152,7 +152,17 @@ public sealed partial class SnapshotDetailViewModel : ObservableObject
     /// A library save ignores the realm and puts its one file here, because a realm carried over
     /// from the previous selection would otherwise leave the panel showing nothing.
     /// </summary>
-    public IReadOnlyList<SlotViewModel> Slots => ShowOnline && !HasEntry ? _onlineSlots : _localSlots;
+    public IReadOnlyList<SlotViewModel> Slots
+    {
+        get
+        {
+            if (ShowOnline && !HasEntry) return _onlineSlots;
+            if (MeadowInstalled || !_onlineSlots.Any(slot => slot.Recoverable)) return _localSlots;
+
+            // Without the realm switch an online save would be unreachable after uninstalling Meadow.
+            return _localSlots.Concat(_onlineSlots.Where(slot => slot.Recoverable)).ToArray();
+        }
+    }
 
     public bool HasSlots => Slots.Count > 0;
 

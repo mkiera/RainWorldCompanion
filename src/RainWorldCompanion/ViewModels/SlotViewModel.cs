@@ -70,7 +70,7 @@ public sealed class SlotViewModel
         // Matched by slugcat inside the slot this one would be written over. A campaign the live
         // slot does not hold has nothing to compare against, so its tiles stay unmarked.
         Campaigns = slot.Campaigns
-            .Select(campaign => new CampaignViewModel(campaign, icons, source, LiveCampaign(live, campaign.SlugcatId)))
+            .Select(campaign => new CampaignViewModel(campaign, icons, Recoverable ? null : source, LiveCampaign(live, campaign.SlugcatId)))
             .ToList();
 
         ComparedToLive = live is not null;
@@ -124,7 +124,7 @@ public sealed class SlotViewModel
     /// nobody wants under a name they had to type.
     /// </summary>
     public bool CanStoreToLibrary =>
-        Storable && Source is { CanBeTaken: true } && (Campaigns.Count > 0 || Metadata.RecordCount > 0);
+        !Recoverable && Storable && Source is { CanBeTaken: true } && (Campaigns.Count > 0 || Metadata.RecordCount > 0);
 
     /// <summary>1, 2 or 3. Zero for a save file with no numbered slot.</summary>
     public int SlotNumber { get; }
@@ -152,11 +152,17 @@ public sealed class SlotViewModel
     /// Campaigns are not the test. A slot whose campaign was wiped still holds the map it explored
     /// and its progression record, which is what deleting all of it is for.
     /// </summary>
-    public bool CanDelete => EditableSlot is not null && (Campaigns.Count > 0 || Metadata.RecordCount > 0);
+    public bool CanDelete => !Recoverable && EditableSlot is not null && (Campaigns.Count > 0 || Metadata.RecordCount > 0);
 
     public bool HasCampaigns => Campaigns.Count > 0;
 
     public bool HasNoCampaigns => Campaigns.Count == 0;
+
+    public bool Recoverable => Metadata.RecoverySha256 is not null;
+
+    public string RecoveryText => EditableSlot is null
+        ? "Recoverable save. Repair creates a new library copy and keeps the original."
+        : "Recoverable save. Rain World may show this slot as empty. Close the game to back up and repair it.";
 
     public bool HasParseError { get; }
 
