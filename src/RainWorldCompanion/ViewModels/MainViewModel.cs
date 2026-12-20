@@ -329,6 +329,7 @@ public sealed partial class MainViewModel : ObservableObject, IBusyGuard
     [NotifyCanExecuteChangedFor(nameof(OpenMeadowCommand))]
     [NotifyCanExecuteChangedFor(nameof(TakeSettingsCommand))]
     [NotifyCanExecuteChangedFor(nameof(DeleteSlotCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RepairSaveCommand))]
     [NotifyCanExecuteChangedFor(nameof(StoreWholeSlotCommand))]
     [NotifyCanExecuteChangedFor(nameof(StoreCampaignCommand))]
     [NotifyCanExecuteChangedFor(nameof(ExportCampaignCommand))]
@@ -1680,6 +1681,75 @@ public sealed partial class MainViewModel : ObservableObject, IBusyGuard
 
     private bool CanActOnCampaign() =>
         !IsBusy && !IsGameRunning && _library is not null && _backupService is not null;
+
+    private bool CanRepairSave(SlotViewModel? slot) =>
+        !IsBusy && !IsGameRunning && slot is { Recoverable: true, Source: not null }
+        && (slot.EditableSlot is null ? _library is not null : _backupService is not null);
+
+    [RelayCommand(CanExecute = nameof(CanRepairSave))]
+    private async Task RepairSaveAsync(SlotViewModel? slot)
+    {
+        if (!CanRepairSave(slot) || slot?.Source is not { } source || slot.Metadata.RecoverySha256 is not { } hash)
+        {
+            return;
+        }
+
+        var writer = _backupService?.SlotWriter;
+        var library = _library;
+        var target = slot.EditableSlot;
+        if (target is not null && !AskYesNo(
+            $"Back up the current saves and repair {slot.FileName} with the data shown here?", "Repair save"))
+        {
+            return;
+        }
+
+        var mods = RecordedModsOfSelection();
+        string? configs = SelectedLibraryEntry?.Entry.ConfigsPath ?? ConfigsRootOfSelection();
+        string name = "Repaired " + (SelectedLibraryEntry?.Name ?? SuggestSlotName(slot));
+        LibraryEntry? stored = null;
+        SaveWriteResult? result = null;
+        Exception? failure = null;
+        BeginBusy("Repairing " + slot.FileName, target is null ? "Creating a library copy" : "Backing up the current saves");
+        try
+        {
+            if (target is null)
+            {
+                stored = await Task.Run(() => library!.StoreRepairedSlot(
+                    source.FilePath, slot.Metadata, slot.FileName, name, mods, configs));
+            }
+            else
+            {
+                result = await Task.Run(() => writer!.Write(SaveReference.PlanRepair(source.FilePath, hash), target));
+            }
+        }
+        catch (Exception ex)
+        {
+            failure = ex;
+        }
+        finally
+        {
+            EndBusy();
+        }
+
+        if (target is not null && result?.LiveFolderModified == true)
+        {
+            await ReleaseSlotClaimAsync(target);
+        }
+
+        await ReloadAsync();
+        if (failure is not null)
+        {
+            Report(slot.FileName + " could not be repaired.", failure);
+        }
+        else if (stored is not null)
+        {
+            ShowLibrarySave(stored.Id);
+        }
+        else
+        {
+            ReportSaveResult(result!, slot.FileName);
+        }
+    }
 
     /// <summary>
     /// The game deletes a slot by writing a reset MISCPROG over everything else. This takes only
@@ -4812,6 +4882,7 @@ public sealed partial class MainViewModel : ObservableObject, IBusyGuard
         ApplyDevourmentContentsCommand.NotifyCanExecuteChanged();
         DeleteCampaignCommand.NotifyCanExecuteChanged();
         DeleteSlotCommand.NotifyCanExecuteChanged();
+        RepairSaveCommand.NotifyCanExecuteChanged();
         StoreWholeSlotCommand.NotifyCanExecuteChanged();
         OpenModSyncCommand.NotifyCanExecuteChanged();
     }

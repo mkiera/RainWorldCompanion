@@ -60,7 +60,7 @@ public sealed class SlotSideViewModel
         FileName = fileName;
 
         Exists = slot is not null;
-        SummaryText = slot?.SummaryText ?? "no file";
+        SummaryText = slot is { Recoverable: true } ? "Recoverable save. " + slot.SummaryText : slot?.SummaryText ?? "no file";
         Portraits = slot?.Portraits ?? Array.Empty<PortraitViewModel>();
         ChecksumBad = slot?.ChecksumBad ?? false;
     }
