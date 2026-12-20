@@ -120,4 +120,16 @@
   <patch number="39" id="rainmeadow.chat-shutdown" revision="1" modules="6ee103bb-564b-4435-a94d-1bf3531bff11 eb0c17cd-0935-4a35-839d-f843120d01cb" name="Crash when leaving a Story lobby">
     Fixes the game getting stuck when you disconnect while the Story or Menagerie lobby menu is open.
   </patch>
+  <patch number="41" id="rainmeadow.core-socket" revision="1" modules="eb0c17cd-0935-4a35-839d-f843120d01cb" name="Extra Rarefaction Cells in Five Pebbles">
+    Fixes extra cells appearing in the socket when several players enter the core. Each player can still take their own cell.
+  </patch>
+  <patch number="42" id="rainmeadow.core-shutdown" revision="1" modules="eb0c17cd-0935-4a35-839d-f843120d01cb" name="Five Pebbles stays powered after a cell is taken">
+    Fixes the core staying on in your game when another player takes a Rarefaction Cell.
+  </patch>
+  <patch number="43" id="rainmeadow.shelter-cell" revision="1" modules="eb0c17cd-0935-4a35-839d-f843120d01cb" name="Rarefaction Cell missing after sleep">
+    Stops a Rarefaction Cell from returning to Five Pebbles overnight when you left it in a shelter. The host needs this fix.
+  </patch>
+  <patch number="44" id="rainmeadow.room-reattachment" revision="1" modules="eb0c17cd-0935-4a35-839d-f843120d01cb" name="Carried items appearing twice">
+    Fixes seeing the same item twice when another player carries it into your room.
+  </patch>
 </patches>
