@@ -70,7 +70,7 @@ public sealed class Plugin : BaseUnityPlugin
         var activeMods = GameAccess.Items(GameAccess.Get(GameAccess.FindType("ModManager"), "ActiveMods")).ToArray();
         _enabledMods = activeMods.Select(mod => GameAccess.Text(mod, "id")).ToArray();
         if (_enabledMods.Contains("rwcompanion", StringComparer.OrdinalIgnoreCase))
-            _modPatches ??= new ModPatchRuntime(message => Logger.LogWarning(message));
+            _modPatches ??= new ModPatchRuntime(message => Logger.LogWarning(message), message => Logger.LogInfo(message));
         _modPatches?.Observe(_enabledMods);
         return activeMods;
     }

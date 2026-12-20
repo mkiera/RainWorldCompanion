@@ -3,7 +3,7 @@ using RainWorldCompanion.LiveProtocol;
 
 namespace RWCompanion.Mod;
 
-internal sealed class ModPatchRuntime(Action<string> warn) : IDisposable
+internal sealed class ModPatchRuntime(Action<string> warn, Action<string> info) : IDisposable
 {
     private readonly Dictionary<string, Pack> _packs = new(StringComparer.Ordinal);
     private readonly HashSet<string> _disabled = new(StringComparer.OrdinalIgnoreCase);
@@ -14,6 +14,42 @@ internal sealed class ModPatchRuntime(Action<string> warn) : IDisposable
     internal ModPatchReport? Report { get; private set; }
 
     internal void Observe(string[] enabled)
+    {
+        var previous = Report;
+        bool initial = _enabled == null && !_disabled.Contains("*");
+        Refresh(enabled);
+        if (!initial && ReferenceEquals(previous, Report)) return;
+        try { LogChanges(previous, initial); }
+        catch (Exception) { /* A log sink failure must not disable patches. */ }
+    }
+
+    private void LogChanges(ModPatchReport? previous, bool initial)
+    {
+        var before = (previous?.Patches ?? Array.Empty<ModPatchStatus>()).ToDictionary(p => p.Definition.Id);
+        var current = Report?.Patches ?? Array.Empty<ModPatchStatus>();
+        if (initial || previous?.Problem != Report?.Problem || current.Length == 0 && before.Count > 0)
+            info($"Mod patches: {current.Length} reported. {Report?.Problem}".TrimEnd());
+
+        foreach (var patch in current)
+        {
+            var id = patch.Definition.Id;
+            before.TryGetValue(id, out var old);
+            before.Remove(id);
+            if (old != null && old.PackRevision == patch.PackRevision && old.Definition.Revision == patch.Definition.Revision
+                && old.State == patch.State && old.Reason == patch.Reason) continue;
+            Write(patch, patch.State, patch.Reason);
+        }
+        foreach (var removed in before.Values) Write(removed, "removed", "");
+
+        void Write(ModPatchStatus patch, string state, string reason)
+        {
+            var d = patch.Definition;
+            string detail = reason.Length == 0 ? "" : " " + reason.Replace('\r', ' ').Replace('\n', ' ');
+            info($"Mod patch #{d.Number} {d.Id} mod={d.ModId} pack={patch.PackRevision} revision={d.Revision} state={state}{detail}");
+        }
+    }
+
+    private void Refresh(string[] enabled)
     {
         if (_disabled.Contains("*")) return;
         if (_enabled != null && Interlocked.Exchange(ref _assembliesChanged, 0) == 0
