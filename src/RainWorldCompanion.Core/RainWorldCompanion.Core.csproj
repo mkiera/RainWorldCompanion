@@ -6,7 +6,6 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Saves\*Dens.json" />
-    <Compile Include="..\RWCompanion.Patches\RainMeadow\MeadowDefinitions.cs" Link="ModPatches\MeadowDefinitions.cs" />
     <ProjectReference Include="..\RainWorldCompanion.LiveProtocol\RainWorldCompanion.LiveProtocol.csproj" />
   </ItemGroup>
 

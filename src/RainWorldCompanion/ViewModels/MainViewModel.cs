@@ -109,7 +109,6 @@ public sealed partial class MainViewModel : ObservableObject, IBusyGuard
         string appVersion)
     {
         _settingsStore = settingsStore;
-        PropertyChanged += (_, e) => OnPatchSourceChanged(e.PropertyName);
         _gameDetector = gameDetector;
         _icons = icons;
         _appVersion = appVersion;
@@ -303,9 +302,19 @@ public sealed partial class MainViewModel : ObservableObject, IBusyGuard
     public bool CanLaunchGame => !IsGameRunning && GameStatusText == GameClosedStatus;
 
     [RelayCommand]
-    private void LaunchGame() => WorkshopLink.Open(
-        ModSyncViewModel.SteamRunUrl,
-        problem => Report("Rain World could not be started through Steam.", new InvalidOperationException(problem)));
+    private async Task LaunchGameAsync()
+    {
+        try
+        {
+            await CheckEnabledPatchesAsync().WaitAsync(TimeSpan.FromSeconds(5), _shutdown.Token);
+        }
+        catch (TimeoutException) { }
+        catch (OperationCanceledException) when (_shutdown.IsCancellationRequested) { return; }
+
+        if (IsGameRunning || _shutdown.IsCancellationRequested) return;
+        WorkshopLink.Open(ModSyncViewModel.SteamRunUrl,
+            problem => Report("Rain World could not be started through Steam.", new InvalidOperationException(problem)));
+    }
 
     [ObservableProperty]
     private string liveHistoryStatusText = "";
@@ -3857,8 +3866,12 @@ public sealed partial class MainViewModel : ObservableObject, IBusyGuard
             return already.DataContext as ModSyncViewModel;
         }
 
-        var view = new ModSyncViewModel(service);
-        _patchesView = new ModPatchesViewModel(() => KnownPatches, () => PatchReport);
+        var view = new ModSyncViewModel(service) { LaunchCommand = LaunchGameCommand };
+        view.ModsApplied += () => _ = CheckEnabledPatchesAsync();
+        _patchesView = new ModPatchesViewModel(() => _patchCache, () => _verifiedReport, PatchSelectionChangedAsync, () => IsGameRunning)
+        {
+            UpdateProblem = _patchUpdateProblem,
+        };
         view.Patches = _patchesView;
         var window = new ModSyncDialog(view);
         _modSyncWindow = window;

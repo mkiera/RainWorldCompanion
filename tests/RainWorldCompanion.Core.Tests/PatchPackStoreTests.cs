@@ -9,19 +9,29 @@ public sealed class PatchPackStoreTests : IDisposable
 {
     private readonly TempDirectory _temp = new();
     private readonly RSA _signer = RSA.Create(2048);
-    private PatchPackStore Store => new(_temp.Path, _signer.ExportParameters(false), 2);
-    private byte[] Pack(int revision, int minimumApi = 1) =>
-        PatchPackStore.CreatePackage(Encoding.UTF8.GetBytes("assembly " + revision), revision, minimumApi, _signer);
+    private const string Target = "demo";
+    private const int Api = PatchPackInstallation.LoaderApi;
+    private PatchPackStore Store => new(_temp.Path, _signer.ExportParameters(false), Api, Target);
+
+    internal static PatchDefinition Definition(string mod, int revision = 1) => new()
+    {
+        Id = mod.ToLowerInvariant() + ".fix", Name = $"Fix for {mod}", Description = "Stops a crash.",
+        ModId = mod, AssemblyName = "Example", ModuleIds = ["1c4f132c-f5b6-4906-bcc8-ed137b505580"],
+        Revision = revision, Number = 1
+    };
+
+    private byte[] Pack(int revision, int minimumApi = Api) =>
+        PatchPackStore.CreatePackage(Encoding.UTF8.GetBytes("assembly " + revision), revision, minimumApi, _signer, Target, [Definition(Target, revision)]);
 
     private static PatchCatalogEntry Entry(string modId, byte[] package) => new()
     {
-        ModId = modId, Revision = 4, MinimumLoaderApi = 1, Sha256 = PatchCatalogEntry.Hash(package)
+        ModId = modId, Revision = 4, MinimumLoaderApi = Api, Sha256 = PatchCatalogEntry.Hash(package)
     };
 
     [Fact]
     public void Catalog_signature_covers_each_target_file_and_requirement()
     {
-        var file = PatchPackStore.CreatePackage([1, 2, 3], 4, 1, _signer, "Example.A");
+        var file = PatchPackStore.CreatePackage([1, 2, 3], 4, Api, _signer, "Example.A", [Definition("example.a")]);
         var second = PatchPackStore.CreateWithdrawal(4, _signer, "example.b");
         var catalog = new PatchCatalog { Revision = 19, Entries = [Entry("Example.A", file), Entry("example.b", second)] };
         var data = PatchCatalog.Sign(catalog, _signer);
@@ -69,14 +79,14 @@ public sealed class PatchPackStoreTests : IDisposable
     public void Packages_and_withdrawals_cannot_move_between_mods_or_share_rollback_state()
     {
         var key = _signer.ExportParameters(false);
-        var a = new PatchPackStore(_temp.Resolve("a"), key, 1, "Example.A");
-        var b = new PatchPackStore(_temp.Resolve("b"), key, 1, "example.b");
+        var a = new PatchPackStore(_temp.Resolve("a"), key, Api, "Example.A");
+        var b = new PatchPackStore(_temp.Resolve("b"), key, Api, "example.b");
         Assert.Equal(PatchPackInstallation.FolderFor("Example.A"), PatchPackInstallation.FolderFor("example.a"));
         Assert.NotEqual(PatchPackInstallation.FolderFor("Example.A"), PatchPackInstallation.FolderFor("example.b"));
         Assert.Null(a.Load());
         Assert.False(Directory.Exists(_temp.Resolve("a")));
-        var pack = PatchPackStore.CreatePackage([1], 1, 1, _signer, "example.a");
-        var other = PatchPackStore.CreatePackage([2], 1, 1, _signer, "example.b");
+        var pack = PatchPackStore.CreatePackage([1], 1, Api, _signer, "example.a", [Definition("example.a")]);
+        var other = PatchPackStore.CreatePackage([2], 1, Api, _signer, "example.b", [Definition("example.b")]);
         var withdrawal = PatchPackStore.CreateWithdrawal(2, _signer, "Example.A");
         Assert.Throws<InvalidDataException>(() => b.Stage(withdrawal));
         Assert.Throws<InvalidDataException>(() => b.Stage(pack));
@@ -108,16 +118,16 @@ public sealed class PatchPackStoreTests : IDisposable
         Assert.True(Store.Stage(Pack(1)));
         var signed = Pack(2);
         using var otherKey = RSA.Create(2048);
-        var foreign = PatchPackStore.CreatePackage([1, 2, 3], 3, 1, otherKey);
+        var foreign = PatchPackStore.CreatePackage([1, 2, 3], 3, Api, otherKey, Target, [Definition(Target, 3)]);
         Assert.Throws<InvalidDataException>(() => Store.Stage(foreign));
-        Assert.Throws<InvalidDataException>(() => Store.Stage(Pack(2, 3)));
+        Assert.Throws<InvalidDataException>(() => Store.Stage(Pack(2, Api + 1)));
         Assert.Throws<InvalidDataException>(() => Store.Stage([0]));
         Assert.Throws<InvalidDataException>(() => Store.Stage(new byte[PatchPackStore.MaximumPackageBytes + 1]));
-        foreach (var field in new[] { "Revision", "MinimumLoaderApi", "Assembly", "Signature", "Sha256", "AssemblyAndHash" })
+        foreach (var field in new[] { "Revision", "MinimumLoaderApi", "Assembly", "Signature", "Sha256", "Definitions", "AssemblyAndHash" })
         {
             var envelope = JsonNode.Parse(signed)!.AsObject();
             if (field == "Revision") envelope[field] = 3;
-            else if (field == "MinimumLoaderApi") envelope[field] = 2;
+            else if (field == "MinimumLoaderApi") envelope[field] = Api + 1;
             else if (field == "AssemblyAndHash")
             {
                 var replacement = JsonNode.Parse(foreign)!;
@@ -129,6 +139,53 @@ public sealed class PatchPackStoreTests : IDisposable
         }
         Assert.Equal(1, Store.PendingRevision);
         Assert.Equal("assembly 1"u8.ToArray(), Store.Load()!.AssemblyBytes);
+    }
+
+    [Fact]
+    public void Signed_definitions_are_bound_to_one_mod_and_one_unambiguous_set_of_patches()
+    {
+        byte[] Sign(params PatchDefinition[] definitions) =>
+            PatchPackStore.CreatePackage([1], 1, Api, _signer, Target, definitions);
+        var first = Definition(Target);
+        var second = Definition(Target);
+        Assert.Throws<InvalidDataException>(() => Sign());
+        Assert.Throws<InvalidDataException>(() => Sign(null!));
+        Assert.Throws<InvalidDataException>(() => Sign(Definition("other")));
+        second.Number = 2;
+        Assert.Throws<InvalidDataException>(() => Sign(first, second));
+        second.Id = "demo.second";
+        second.Number = 1;
+        Assert.Throws<InvalidDataException>(() => Sign(first, second));
+        second.Number = 2;
+        second.Name = "Unsafe\nlabel";
+        Assert.Throws<InvalidDataException>(() => Sign(first, second));
+        second.Name = "Second";
+        second.Description = new string('x', 321);
+        Assert.Throws<InvalidDataException>(() => Sign(first, second));
+        second.Description = "Second fix.";
+        var data = Sign(first, second);
+        var pack = PatchPackStore.Verify(data, _signer.ExportParameters(false), Api);
+        Assert.Equal(2, pack.Definitions.Length);
+        Assert.True(second.Matches(pack.Definitions[1]));
+        second.ModuleIds = [Guid.NewGuid().ToString()];
+        Assert.False(second.Matches(pack.Definitions[1]));
+    }
+
+    [Fact]
+    public void Unpin_allows_only_the_identical_cancelled_release_and_never_a_rejected_trial()
+    {
+        var original = Pack(5);
+        Store.Stage(original);
+        Assert.True(Store.Rollback());
+        Assert.False(Store.CanStage(5, PatchCatalogEntry.Hash(original)));
+        Store.Unpin();
+        var other = PatchPackStore.CreatePackage([42], 5, Api, _signer, Target, [Definition(Target)]);
+        Assert.False(Store.Stage(other));
+        Assert.True(Store.Stage(original));
+        Store.Reject(Store.Load()!.Revision);
+        Store.Unpin();
+        Assert.False(Store.Stage(original));
+        Assert.True(Store.Stage(Pack(6)));
     }
 
     [Fact]
@@ -172,16 +229,17 @@ public sealed class PatchPackStoreTests : IDisposable
     [Fact]
     public void An_older_hook_skips_a_newer_api_without_quarantining_a_valid_pack()
     {
-        var olderHook = new PatchPackStore(_temp.Path, _signer.ExportParameters(false), 1);
-        Store.Stage(Pack(1));
-        Store.Confirm(Store.Load()!.Revision);
-        Store.Stage(Pack(2, 2));
+        var olderHook = new PatchPackStore(_temp.Path, _signer.ExportParameters(false), Api, Target);
+        var newer = new PatchPackStore(_temp.Path, _signer.ExportParameters(false), Api + 1, Target);
+        newer.Stage(Pack(1));
+        newer.Confirm(newer.Load()!.Revision);
+        newer.Stage(Pack(2, Api + 1));
         Assert.Equal(1, olderHook.Load()!.Revision);
-        Assert.Equal(2, Store.PendingRevision);
-        Store.Confirm(Store.Load()!.Revision);
+        Assert.Equal(2, newer.PendingRevision);
+        newer.Confirm(newer.Load()!.Revision);
         Assert.Equal(1, olderHook.Load()!.Revision);
-        Assert.Equal(2, Store.ActiveRevision);
-        Assert.Equal(2, Store.Load()!.Revision);
+        Assert.Equal(2, newer.ActiveRevision);
+        Assert.Equal(2, newer.Load()!.Revision);
     }
 
     [Fact]
@@ -228,11 +286,11 @@ public sealed class PatchPackStoreTests : IDisposable
     }
 
     [Fact]
-    public void A_signed_withdrawal_suppresses_the_bundle_until_a_newer_revision_arrives()
+    public void A_signed_withdrawal_disables_the_pack_until_a_newer_revision_arrives()
     {
         Store.Stage(Pack(2));
         Store.Confirm(Store.Load()!.Revision);
-        var withdrawal = PatchPackStore.CreateWithdrawal(3, _signer);
+        var withdrawal = PatchPackStore.CreateWithdrawal(3, _signer, Target);
         Assert.True(Store.Stage(withdrawal));
         Assert.True(Store.Load()!.Withdrawn);
         Store.Confirm(3);
@@ -243,7 +301,7 @@ public sealed class PatchPackStoreTests : IDisposable
     }
 
     [Fact]
-    public void Rollback_cancels_an_update_before_falling_back_to_the_bundle()
+    public void Rollback_cancels_an_update_before_removing_the_last_pack()
     {
         Store.Stage(Pack(2));
         Store.Confirm(Store.Load()!.Revision);
@@ -254,7 +312,7 @@ public sealed class PatchPackStoreTests : IDisposable
         Assert.Null(Store.Load());
         Assert.True(Store.Pinned);
         Store.Unpin();
-        Assert.False(Store.Stage(Pack(3)));
+        Assert.True(Store.Stage(Pack(3)));
         Assert.True(Store.Stage(Pack(4)));
     }
 

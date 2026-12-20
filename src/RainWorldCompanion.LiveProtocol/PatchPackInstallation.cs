@@ -6,7 +6,7 @@ namespace RainWorldCompanion.LiveProtocol;
 
 public static class PatchPackInstallation
 {
-    public const int LoaderApi = 2;
+    public const int LoaderApi = 3;
     public static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "RainWorldCompanion", "mod-patches");
 
@@ -29,8 +29,6 @@ public static class PatchPackInstallation
             Exponent = Convert.FromBase64String(key.Exponent)
         };
     }
-
-    public static PatchPackStore? Open() => Key() is { } key ? new PatchPackStore(Folder, key, LoaderApi) : null;
 
     public static PatchPackStore? Open(string modId) => Key() is { } key
         ? new PatchPackStore(FolderFor(modId), key, LoaderApi, modId) : null;

@@ -10,14 +10,18 @@ public sealed class PatchPackUpdater(HttpClient client, RSAParameters key, strin
 {
     private static readonly Uri Feed = new("https://github.com/mkiera/RainWorldCompanion/releases/download/mod-patches/");
 
+    public bool CatalogAvailable { get; private set; }
+
     public async Task<int> CheckAsync(IEnumerable<string> enabledModIds, CancellationToken cancellationToken)
     {
+        CatalogAvailable = false;
         var enabled = new HashSet<string>(enabledModIds, StringComparer.OrdinalIgnoreCase);
         if (enabled.Count == 0) return 0;
         var bytes = await DownloadAsync("catalog.rwcatalog", PatchCatalog.MaximumBytes, cancellationToken);
         if (bytes == null) return 0;
         var catalog = PatchCatalog.Verify(bytes, key);
         RememberCatalog(catalog, bytes);
+        CatalogAvailable = true;
         int staged = 0;
         var errors = new List<Exception>();
         foreach (var entry in catalog.Entries)
@@ -27,7 +31,7 @@ public sealed class PatchPackUpdater(HttpClient client, RSAParameters key, strin
             try
             {
                 var store = open(entry.ModId);
-                if (store == null || store.Pinned || entry.Revision <= store.HighestRevision) continue;
+                if (store == null || !store.CanStage(entry.Revision, entry.Sha256)) continue;
                 var package = await DownloadAsync(entry.FileName, PatchPackStore.MaximumPackageBytes, cancellationToken);
                 if (package == null || PatchCatalogEntry.Hash(package) != entry.Sha256)
                     throw new InvalidDataException("The patch download does not match the catalog.");
@@ -48,20 +52,28 @@ public sealed class PatchPackUpdater(HttpClient client, RSAParameters key, strin
         return staged;
     }
 
+    internal static byte[]? SavedCatalog(string directory)
+    {
+        var path = Path.Combine(directory, "catalog.txt");
+        if (!File.Exists(path)) return null;
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        if (file.Length > PatchCatalog.MaximumBytes * 2)
+            throw new InvalidDataException("The saved patch catalog is too large.");
+        using var reader = new StreamReader(file);
+        try { return Convert.FromBase64String(reader.ReadToEnd()); }
+        catch (FormatException error) { throw new InvalidDataException("The saved patch catalog is malformed.", error); }
+    }
+
     private void RememberCatalog(PatchCatalog catalog, byte[] bytes)
     {
         Directory.CreateDirectory(directory);
-        var path = Path.Combine(directory, "catalog.txt");
-        if (File.Exists(path))
+        if (SavedCatalog(directory) is { } saved)
         {
-            if (new FileInfo(path).Length > PatchCatalog.MaximumBytes * 2)
-                throw new InvalidDataException("The saved patch catalog is too large.");
-            var saved = Convert.FromBase64String(File.ReadAllText(path));
             if (saved.AsSpan().SequenceEqual(bytes)) return;
             if (PatchCatalog.Verify(saved, key).Revision >= catalog.Revision)
                 throw new InvalidDataException("The patch catalog revision is stale or already in use.");
         }
-        DurableFile.ReplaceText(path, Convert.ToBase64String(bytes));
+        DurableFile.ReplaceText(Path.Combine(directory, "catalog.txt"), Convert.ToBase64String(bytes));
     }
 
     private async Task<byte[]?> DownloadAsync(string name, int limit, CancellationToken cancellationToken)

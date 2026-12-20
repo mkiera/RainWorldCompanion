@@ -210,6 +210,11 @@
                     <TextBlock Text="{Binding ProblemText}" TextWrapping="Wrap" />
                 </Border>
 
+                <Border Style="{StaticResource Banner.Warn}" Margin="0,6,0,0"
+                        Visibility="{Binding Patches.UpdateProblem, Converter={StaticResource StringToVis}, FallbackValue=Collapsed}">
+                    <TextBlock Text="{Binding Patches.UpdateProblem}" TextWrapping="Wrap" />
+                </Border>
+
                 <Border Style="{StaticResource Banner.Info}" Margin="0,6,0,0"
                         Visibility="{Binding HasResult, Converter={StaticResource BoolToVis}}">
                     <TextBlock Text="{Binding ResultText}" TextWrapping="Wrap" />
@@ -230,6 +235,9 @@
             </Border>
 
             <DockPanel Grid.Row="3" Margin="0,12,0,0">
+                <Button DockPanel.Dock="Right" Content="Turn all patches on" Margin="8,0,0,0"
+                        Style="{StaticResource Button.Tiny}" Command="{Binding Patches.ToggleAllCommand}"
+                        Visibility="{Binding CanResumeAll, Converter={StaticResource BoolToVis}}" />
                 <Button DockPanel.Dock="Right" Content="Undo my changes"
                         Style="{StaticResource Button.Tiny}"
                         Command="{Binding RevertChangesCommand}" />
@@ -300,7 +308,7 @@
                 <Button DockPanel.Dock="Right" Content="Close" Click="OnClose" Margin="8,0,0,0" />
 
                 <Button DockPanel.Dock="Right" Content="Launch Rain World"
-                        Click="OnLaunchGame" Margin="8,0,0,0"
+                        Command="{Binding LaunchCommand}" Margin="8,0,0,0"
                         Visibility="{Binding CanLaunch, Converter={StaticResource BoolToVis}}" />
 
                 <Button DockPanel.Dock="Right" Content="Apply"

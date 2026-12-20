@@ -5,6 +5,7 @@ using System.Reflection.PortableExecutable;
 using System.Security.Cryptography;
 using System.Text.Json;
 using RainWorldCompanion.LiveProtocol;
+using RainWorldCompanion.PatchPack;
 
 const string catalogName = "catalog.rwcatalog";
 
@@ -75,7 +76,8 @@ try
 }
 catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException
                               or CryptographicException or ArgumentException or InvalidOperationException
-                              or BadImageFormatException or KeyNotFoundException or FormatException or JsonException)
+                              or BadImageFormatException or KeyNotFoundException or FormatException or JsonException
+                              or System.Xml.XmlException or OverflowException)
 {
     Console.Error.WriteLine($"Patch pack error: {error.Message}");
     return 1;
@@ -132,7 +134,9 @@ static void WriteNew(string path, byte[] bytes)
 static byte[] Sign(RSA key, string modId, int revision, string path, int api)
 {
     var assembly = ReadLimited(path, PatchPackStore.MaximumAssemblyBytes);
-    return PatchPackStore.CreatePackage(assembly, revision, api, key, ModId(modId));
+    var target = ModId(modId);
+    var definitions = ReadAssembly(assembly, target);
+    return PatchPackStore.CreatePackage(assembly, revision, api, key, target, definitions);
 }
 
 static void Prepare(RSA key, int revision, string folder, string[] changes)
@@ -217,11 +221,15 @@ static void Prepare(RSA key, int revision, string folder, string[] changes)
 static void InspectCatalog(string path, RSAParameters key)
 {
     var catalog = PatchCatalog.Verify(ReadLimited(path, PatchCatalog.MaximumBytes), key);
+    var patchIds = new HashSet<string>(StringComparer.Ordinal);
     foreach (var entry in catalog.Entries)
     {
         var file = Path.Combine(Path.GetDirectoryName(path)!, entry.FileName);
         var package = ReadLimited(file, PatchPackStore.MaximumPackageBytes);
         var pack = Inspect(package, key);
+        foreach (var definition in pack.Definitions)
+            if (!patchIds.Add(definition.Id))
+                throw new InvalidDataException($"Multiple packs use the patch ID {definition.Id}.");
         if (entry.Sha256 != PatchCatalogEntry.Hash(package) || pack.ModId != entry.ModId
             || pack.Revision != entry.Revision || pack.MinimumLoaderApi != entry.MinimumLoaderApi)
             throw new InvalidDataException($"The catalog entry for {entry.ModId} does not match its pack.");
@@ -238,13 +246,25 @@ static VerifiedPatchPack Inspect(byte[] package, RSAParameters key)
         Console.WriteLine($"Verified withdrawal of {pack.ModId} at revision {pack.Revision}");
         return pack;
     }
-    // Read the signed assembly's metadata without executing patch code in the publisher.
-    using var image = new PEReader(new MemoryStream(pack.AssemblyBytes, writable: false));
+    var definitions = ReadAssembly(pack.AssemblyBytes, pack.ModId);
+    if (definitions.Length != pack.Definitions.Length || definitions.Where((d, i) => !d.Matches(pack.Definitions[i])).Any())
+        throw new InvalidDataException($"Signed patch definitions do not match the assembly for {pack.ModId}.");
+    Console.WriteLine($"Verified {pack.ModId} revision {pack.Revision}, minimum loader API {pack.MinimumLoaderApi}");
+    foreach (var definition in definitions)
+        Console.WriteLine($"  {definition.Id} revision {definition.Revision}: {definition.Name}");
+    Console.WriteLine($"SHA-256 {PatchCatalogEntry.Hash(package)}");
+    return pack;
+}
+
+static PatchDefinition[] ReadAssembly(byte[] assembly, string target)
+{
+    // The publisher reads the embedded manifest without executing patch code.
+    using var image = new PEReader(new MemoryStream(assembly, writable: false));
     var metadata = image.GetMetadataReader();
     var modId = ReadModId(metadata);
-    if (!string.Equals(modId, pack.ModId, StringComparison.OrdinalIgnoreCase))
-        throw new InvalidDataException($"Assembly target {modId} does not match pack target {pack.ModId}.");
-    var names = new List<string>();
+    if (!string.Equals(modId, target, StringComparison.OrdinalIgnoreCase))
+        throw new InvalidDataException($"Assembly target {modId} does not match pack target {target}.");
+    int count = 0;
     foreach (var handle in metadata.TypeDefinitions)
     {
         var type = metadata.GetTypeDefinition(handle);
@@ -254,14 +274,26 @@ static VerifiedPatchPack Inspect(byte[] package, RSAParameters key)
             .Any(m => m.Attributes.HasFlag(MethodAttributes.Public) && metadata.GetString(m.Name) == ".ctor"
                 && m.GetParameters().Count == 0))
             throw new InvalidDataException($"{name} needs a public parameterless constructor and no type parameters.");
-        names.Add(name);
+        count++;
     }
-    if (names.Count == 0 || names.Count > ModPatchReport.MaximumPatches)
+    if (count is 0 or > ModPatchReport.MaximumPatches)
         throw new InvalidDataException($"Expected 1 to {ModPatchReport.MaximumPatches} concrete patch types.");
-    Console.WriteLine($"Verified {pack.ModId} revision {pack.Revision}, minimum loader API {pack.MinimumLoaderApi}");
-    foreach (var name in names) Console.WriteLine($"  {name}");
-    Console.WriteLine($"SHA-256 {PatchCatalogEntry.Hash(package)}");
-    return pack;
+
+    var resources = metadata.ManifestResources.Select(metadata.GetManifestResource)
+        .Where(r => metadata.GetString(r.Name) == PatchManifest.ResourceName).ToArray();
+    if (resources.Length != 1 || !resources[0].Implementation.IsNil)
+        throw new InvalidDataException($"Embed exactly one {PatchManifest.ResourceName} resource.");
+    var directory = image.PEHeaders.CorHeader!.ResourcesDirectory;
+    var offset = checked((int)resources[0].Offset);
+    var data = image.GetSectionData(directory.RelativeVirtualAddress).GetReader(offset, directory.Size - offset);
+    var length = data.ReadInt32();
+    if (length <= 0 || length > data.RemainingBytes)
+        throw new InvalidDataException("Invalid embedded patch manifest length.");
+    using var stream = new MemoryStream(data.ReadBytes(length), writable: false);
+    var definitions = PatchManifest.Read(stream, modId);
+    if (definitions.Length != count)
+        throw new InvalidDataException($"Found {definitions.Length} definitions for {count} concrete patch types.");
+    return definitions;
 }
 
 static bool ImplementsPatch(MetadataReader metadata, TypeDefinitionHandle handle)

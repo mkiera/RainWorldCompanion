@@ -43,14 +43,14 @@ public sealed partial class ModSyncViewModel
             if (_patches is { } old)
             {
                 old.Rebuilt -= OnPatchesRebuilt;
-                old.ModName = null;
+                old.InstalledMod = null;
             }
 
             _patches = value;
 
             if (value is not null)
             {
-                value.ModName = InstalledModName;
+                value.InstalledMod = InstalledMod;
                 value.Rebuilt += OnPatchesRebuilt;
                 value.Refresh();
             }
@@ -64,6 +64,8 @@ public sealed partial class ModSyncViewModel
     }
 
     public bool ShowingPatches => _patches?.Selected is not null;
+
+    public bool CanResumeAll => _patches?.AllOff == true && !Mods.Any(row => row.HasPatches);
 
     public void TogglePatches(ModSyncRowViewModel row)
     {
@@ -89,8 +91,8 @@ public sealed partial class ModSyncViewModel
 
     partial void OnSelectedTabIndexChanged(int value) => CloseHiddenPatches();
 
-    private string? InstalledModName(string modId) =>
-        Mods.FirstOrDefault(m => string.Equals(m.Id, modId, StringComparison.OrdinalIgnoreCase))?.Name;
+    private ModSyncRowViewModel? InstalledMod(string modId) =>
+        Mods.FirstOrDefault(m => string.Equals(m.Id, modId, StringComparison.OrdinalIgnoreCase));
 
     private void OnPatchesRebuilt(object? sender, EventArgs e) => UpdatePatchRows();
 
@@ -105,5 +107,6 @@ public sealed partial class ModSyncViewModel
         }
 
         OnPropertyChanged(nameof(ShowingPatches));
+        OnPropertyChanged(nameof(CanResumeAll));
     }
 }

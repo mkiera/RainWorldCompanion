@@ -1,43 +1,41 @@
-using System.Text.Json;
-using RainWorldCompanion.Core.System;
+using System.Security.Cryptography;
 using RainWorldCompanion.LiveProtocol;
-using RWCompanion.Patches.RainMeadow;
 
 namespace RainWorldCompanion.Core.ModPatches;
 
+public sealed record PatchPackMetadata(int Revision, PatchDefinition[] Definitions, bool Withdrawn);
+
 public static class KnownPatchList
 {
-    private static string Cache => Path.Combine(PatchPackInstallation.Folder, "definitions.json");
+    public static IReadOnlyDictionary<string, PatchPackMetadata?> ReadPacks() =>
+        ReadPacks(PatchPackInstallation.Folder, PatchPackInstallation.Key(), PatchPackInstallation.Open);
 
-    public static PatchDefinition[] Read()
+    internal static IReadOnlyDictionary<string, PatchPackMetadata?> ReadPacks(string directory, RSAParameters? key,
+        Func<string, PatchPackStore?> open)
     {
+        var packs = new Dictionary<string, PatchPackMetadata?>(StringComparer.OrdinalIgnoreCase);
+        PatchCatalog catalog;
         try
         {
-            if (new FileInfo(Cache) is { Exists: true, Length: <= 1048576 }
-                && JsonSerializer.Deserialize<PatchDefinition[]>(File.ReadAllBytes(Cache)) is { Length: <= ModPatchReport.MaximumPatches } saved
-                && saved.All(p => p?.IsValid() == true))
-                return saved;
+            if (key == null || PatchPackUpdater.SavedCatalog(directory) is not { } data) return packs;
+            catalog = PatchCatalog.Verify(data, key.Value);
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException) { }
-        return MeadowDefinitions.All;
-    }
-
-    public static PatchDefinition[] Update(PatchDefinition[] known, LiveSnapshot snapshot)
-    {
-        if (snapshot.ModPatches is not { Problem.Length: 0 } report) return known;
-        var refreshed = new HashSet<string>(snapshot.ActiveMods.Select(m => m.Id), StringComparer.OrdinalIgnoreCase);
-        var definitions = report.Patches.Select(p => p.Definition).ToArray();
-        refreshed.UnionWith(definitions.Select(d => d.ModId));
-        var next = definitions.Concat(known.Where(d => !refreshed.Contains(d.ModId)))
-            .DistinctBy(d => d.Id).Take(ModPatchReport.MaximumPatches).ToArray();
-        var json = JsonSerializer.Serialize(next);
-        if (json == JsonSerializer.Serialize(known)) return known;
-        try
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            Directory.CreateDirectory(PatchPackInstallation.Folder);
-            DurableFile.ReplaceText(Cache, json);
+            return packs;
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
-        return next;
+
+        foreach (var entry in catalog.Entries)
+        {
+            // A paused mod can have no local pack and still need its resume control.
+            packs[entry.ModId] = null;
+            try
+            {
+                if (open(entry.ModId)?.Peek() is { } pack)
+                    packs[entry.ModId] = new PatchPackMetadata(pack.Revision, pack.Definitions, pack.Withdrawn);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException) { }
+        }
+        return packs;
     }
 }

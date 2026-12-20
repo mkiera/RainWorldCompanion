@@ -1,6 +1,6 @@
 param(
     [string]$Configuration = 'Release',
-    [string]$ModVersion = '1.2.0',
+    [string]$ModVersion = '1.2.1',
     [string]$Channel = 'stable',
     [string]$OutputDirectory,
     [switch]$SkipBuild
@@ -31,6 +31,23 @@ try {
     Copy-Item -LiteralPath (Join-Path $projectRoot 'src/RWCompanion.Mod/rainmeadow.json') -Destination $packageStage
     foreach ($dll in @('RWCompanion.Mod.dll', 'RainWorldCompanion.LiveProtocol.dll')) {
         Copy-Item -LiteralPath (Join-Path $projectRoot "src/RWCompanion.Mod/bin/$Configuration/net48/$dll") -Destination (Join-Path $packageStage 'plugins')
+    }
+    $hook = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Join-Path $packageStage 'plugins/RWCompanion.Mod.dll')))
+    if ($hook.GetManifestResourceNames() -contains 'Patches.bundled.dll') {
+        throw 'Companion Game Hook must not contain a patch pack.'
+    }
+    $keyPath = Join-Path $projectRoot 'build/PatchPack/public-key.json'
+    if ($env:GITHUB_ACTIONS -eq 'true' -or (Test-Path -LiteralPath $keyPath)) {
+        $protocol = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Join-Path $packageStage 'plugins/RainWorldCompanion.LiveProtocol.dll')))
+        $key = $protocol.GetManifestResourceStream('PatchPack.public.json')
+        if (!$key) { throw 'Companion Game Hook is missing the patch verification key.' }
+        $reader = [IO.StreamReader]::new($key)
+        try {
+            if ($reader.ReadToEnd() -cne [IO.File]::ReadAllText($keyPath)) {
+                throw 'Companion Game Hook has the wrong patch verification key.'
+            }
+        }
+        finally { $reader.Dispose() }
     }
     $hashes = [ordered]@{}
     Get-ChildItem -LiteralPath $packageStage -Recurse -File | ForEach-Object {

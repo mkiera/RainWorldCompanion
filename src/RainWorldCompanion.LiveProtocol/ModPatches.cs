@@ -23,6 +23,12 @@ public sealed class PatchDefinition
     public static bool ValidId(string? id) => id is { Length: > 0 and <= 80 }
         && id.All(c => c is >= 'a' and <= 'z' or >= '0' and <= '9' or '.' or '-' or '_');
 
+    public bool Matches(PatchDefinition? other) => other != null
+        && Id == other.Id && Revision == other.Revision && Number == other.Number
+        && Name == other.Name && Description == other.Description && Scope == other.Scope
+        && ModId == other.ModId && AssemblyName == other.AssemblyName
+        && ModuleIds != null && other.ModuleIds != null && ModuleIds.SequenceEqual(other.ModuleIds);
+
     public bool IsValid() =>
         ValidId(Id) && Number >= 0 && Revision > 0 && Scope is "local" or "host" or "owner" or "shared"
         && ValidText(ModId, ProtocolInfo.MaximumModIdLength) && ValidText(AssemblyName, 128)

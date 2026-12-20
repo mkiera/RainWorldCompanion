@@ -15,19 +15,25 @@ public partial class ModSyncDialog : Window
     {
         InitializeComponent();
         DataContext = viewModel;
+        StateChanged += (_, _) => Dispatcher.InvokeAsync(SizeForPatches, System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
+    private bool _expanded;
     private double _extraWidth;
     private double _leftShift;
 
-    private void OnPatchPaneVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
+    private void OnPatchPaneVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e) => SizeForPatches();
+
+    private void SizeForPatches()
     {
-        if (!IsVisible || WindowState != WindowState.Normal)
+        if (!IsLoaded || !IsVisible || ActualWidth == 0 || WindowState != WindowState.Normal ||
+            _expanded == PatchPane.IsVisible)
         {
             return;
         }
 
-        if (PatchPane.IsVisible)
+        _expanded = PatchPane.IsVisible;
+        if (_expanded)
         {
             Rect area = SystemParameters.WorkArea;
             double paneWidth = PatchPane.Width + PatchPane.Margin.Left;
@@ -71,8 +77,6 @@ public partial class ModSyncDialog : Window
 
         Open(row.WorkshopUrl);
     }
-
-    private void OnLaunchGame(object sender, RoutedEventArgs e) => Open(ModSyncViewModel.SteamRunUrl);
 
     private void OnPreviewDragOver(object sender, DragEventArgs e)
     {

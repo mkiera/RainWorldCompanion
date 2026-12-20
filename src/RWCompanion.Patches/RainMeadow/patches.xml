@@ -1,0 +1,71 @@
+<patches assembly="Rain Meadow">
+  <module id="4a207cc3-eefb-4d2c-adf0-ada7e56855f1" /> <!-- Workshop 1.16.3 -->
+  <module id="35eb6b55-7290-466b-bab2-f6f6ec618f10" /> <!-- Workshop 1.17.1 -->
+  <module id="6ee103bb-564b-4435-a94d-1bf3531bff11" /> <!-- Release 1.17.2 -->
+  <patch number="1" id="rainmeadow.lan-timeout" revision="1" name="Rain Meadow LAN timeout">
+    Fixes a bug that could disconnect players from a LAN game during a long load or a brief freeze.
+  </patch>
+  <patch number="2" id="rainmeadow.interrupted-save" revision="1" name="Interrupted online saves">
+    Protects your previous online save if the game closes while saving or cannot read the slot.
+  </patch>
+  <patch number="3" id="rainmeadow.shared-save-data" revision="1" name="Campaigns that look empty">
+    Fixes online campaigns appearing empty when a save and its backup share the same data.
+  </patch>
+  <patch number="4" id="rainmeadow.host-disconnect" revision="1" name="Freeze when the host leaves">
+    Fixes a freeze that can leave guests stuck in the game after the host disconnects.
+  </patch>
+  <patch number="5" id="rainmeadow.missing-object" revision="1" name="Objects that leave the world">
+    Fixes an error when another player tries to take control of an object that has already left the world.
+  </patch>
+  <patch number="6" id="rainmeadow.late-reply" revision="1" name="Late replies after disconnecting">
+    Fixes an error when a reply arrives after the player has disconnected.
+  </patch>
+  <patch number="7" id="rainmeadow.lobby-exit" revision="1" name="Getting stuck when leaving a lobby">
+    Fixes a crash or a stuck screen when a lobby error occurs during a menu change.
+  </patch>
+  <patch number="8" id="rainmeadow.pipe-rider" revision="1" name="Losing control after a pipe">
+    Fixes riders being unable to move after another player carries them through a pipe.
+  </patch>
+  <patch number="9" id="rainmeadow.region-paths" revision="1" name="Creatures moving to the wrong region">
+    Fixes other players’ creatures trying to move back into the previous region after a region change.
+  </patch>
+  <patch number="10" id="rainmeadow.pomegranate" revision="1" name="Invisible pomegranates">
+    Fixes pomegranates that guests cannot see when they enter a room.
+  </patch>
+  <patch number="11" id="rainmeadow.rotten-popcorn" revision="1" name="Rotten popcorn">
+    Fixes rotten popcorn giving a full food pip in online games.
+  </patch>
+  <patch number="12" id="rainmeadow.needle-fade" revision="1" name="Spearmaster’s needles">
+    Fixes Spearmaster’s needles going dark for other players while they are still connected.
+  </patch>
+  <patch number="13" id="rainmeadow.frog-attachment" revision="1" name="Thrown frogs">
+    Fixes a thrown frog appearing to fall off another player while still attached.
+  </patch>
+  <patch number="14" id="rainmeadow.frog-drain" revision="1" name="Frog drain and starvation">
+    Fixes the effects of starvation and a frog draining food canceling each other out.
+  </patch>
+  <patch number="15" id="rainmeadow.grub-call" revision="1" name="Repeated vulture calls">
+    Fixes a vulture grub calling a second time on another player’s screen.
+  </patch>
+  <patch number="16" id="rainmeadow.ripple-map" revision="1" name="Watcher ripple egg map">
+    Fixes the ripple egg map failing to open for guests who have no local Watcher campaign.
+  </patch>
+  <patch number="17" id="rainmeadow.warp-completion" revision="1" name="Watcher warps ending early">
+    Fixes Watcher warps ending too soon or finishing twice for guests.
+  </patch>
+  <patch number="18" id="rainmeadow.warp-shelter" revision="1" name="Joining after a Watcher warp">
+    Fixes new guests starting at the previous shelter after the host has warped.
+  </patch>
+  <patch number="19" id="rainmeadow.warp-reload" revision="1" name="Rooms reloading during a warp">
+    Fixes errors when a shortcut or room updates while a Watcher warp reloads the region.
+  </patch>
+  <patch number="20" id="rainmeadow.spectate-focus" revision="1" name="Spectating with a controller">
+    Fixes the spectate list opening with no way to select a player using a controller.
+  </patch>
+  <patch number="21" id="rainmeadow.arena-preferences" revision="1" name="Personal Arena settings">
+    Fixes joined Arena lobbies overwriting your own settings and playlists.
+  </patch>
+  <patch number="22" id="rainmeadow.missing-capes" revision="1" name="Missing cape list">
+    Fixes Rain Meadow failing to start when the cape list is missing.
+  </patch>
+</patches>

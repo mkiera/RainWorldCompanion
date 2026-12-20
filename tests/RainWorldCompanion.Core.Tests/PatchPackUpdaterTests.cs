@@ -1,5 +1,7 @@
 using System.Net;
 using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json.Nodes;
 using RainWorldCompanion.Core.ModPatches;
 using RainWorldCompanion.LiveProtocol;
 
@@ -22,10 +24,10 @@ public sealed class PatchPackUpdaterTests : IDisposable
 
     private PatchPackStore Store(string mod) => new(_temp.Resolve(mod), _signer.ExportParameters(false), PatchPackInstallation.LoaderApi, mod);
 
-    private PatchCatalogEntry Pack(string mod, int revision, int api = 1, bool withdraw = false)
+    private PatchCatalogEntry Pack(string mod, int revision, int api = PatchPackInstallation.LoaderApi, bool withdraw = false)
     {
         var bytes = withdraw ? PatchPackStore.CreateWithdrawal(revision, _signer, mod)
-            : PatchPackStore.CreatePackage([1, 2], revision, api, _signer, mod);
+            : PatchPackStore.CreatePackage([1, 2], revision, api, _signer, mod, [PatchPackStoreTests.Definition(mod, revision)]);
         var entry = new PatchCatalogEntry
         {
             ModId = mod, Revision = revision, MinimumLoaderApi = api, Sha256 = PatchCatalogEntry.Hash(bytes)
@@ -36,6 +38,105 @@ public sealed class PatchPackUpdaterTests : IDisposable
 
     private void Publish(int revision, params PatchCatalogEntry[] entries) =>
         _feed.Assets[Catalog] = PatchCatalog.Sign(new() { Revision = revision, Entries = entries }, _signer);
+
+    private IReadOnlyDictionary<string, PatchPackMetadata?> Offline() =>
+        KnownPatchList.ReadPacks(_temp.Path, _signer.ExportParameters(false), Store);
+
+    [Fact]
+    public async Task Offline_descriptions_follow_the_verified_selection_without_starting_or_consuming_a_trial()
+    {
+        _temp.WriteText("definitions.json", LiveJson.Serialize(new[] { PatchPackStoreTests.Definition("stale") }));
+        Assert.Empty(Offline());
+        Assert.Equal(0, await _updater.CheckAsync(["a"], default));
+        Assert.False(_updater.CatalogAvailable);
+        Assert.Empty(Offline());
+
+        Publish(1, Pack("a", 1), Pack("b", 1));
+        Assert.Equal(1, await _updater.CheckAsync(["A"], default));
+        Assert.True(_updater.CatalogAvailable);
+        Assert.Empty(KnownPatchList.ReadPacks(_temp.Path, null, Store));
+        var a = Store("a");
+        var beforeStart = Offline();
+        Assert.True(PatchPackStoreTests.Definition("a").Matches(Assert.Single(beforeStart["A"]!.Definitions)));
+        Assert.Null(beforeStart["b"]);
+        Assert.Equal(0, a.TrialRevision);
+        Assert.Equal(1, a.Load()!.Revision);
+        Assert.Equal(1, Offline()["a"]!.Revision);
+        Assert.Equal(1, a.TrialRevision);
+        a.Confirm(1);
+
+        Publish(2, Pack("a", 2));
+        await _updater.CheckAsync(["a"], default);
+        Assert.Equal(2, Assert.Single(Offline()["a"]!.Definitions).Revision);
+        Assert.True(a.Rollback());
+        Assert.Equal(1, Assert.Single(Offline()["a"]!.Definitions).Revision);
+        Assert.Equal(0, await _updater.CheckAsync(["a"], default));
+        a.Unpin();
+        Assert.Equal(1, await _updater.CheckAsync(["a"], default));
+        a.Confirm(a.Load()!.Revision);
+        Publish(3, Pack("a", 3, withdraw: true));
+        await _updater.CheckAsync(["a"], default);
+        _feed.Assets.Clear();
+        Assert.Equal(0, await _updater.CheckAsync(["a"], default));
+        Assert.False(_updater.CatalogAvailable);
+        Assert.True(Offline()["a"]!.Withdrawn);
+        Assert.Empty(Offline()["a"]!.Definitions);
+        a.Confirm(a.Load()!.Revision);
+        Assert.True(a.Rollback());
+        Assert.Equal(2, Offline()["a"]!.Revision);
+    }
+
+    [Fact]
+    public async Task Tampered_metadata_never_reaches_the_list_or_displaces_a_valid_older_pack()
+    {
+        Publish(1, Pack("a", 1), Pack("b", 1));
+        await _updater.CheckAsync(["a", "b"], default);
+        var a = Store("a");
+        a.Confirm(a.Load()!.Revision);
+        var next = Pack("a", 2);
+        Publish(2, next, Pack("b", 1));
+        await _updater.CheckAsync(["a", "b"], default);
+
+        byte[] Tamper(PatchCatalogEntry entry)
+        {
+            var envelope = JsonNode.Parse(_feed.Assets[entry.FileName])!;
+            var fake = PatchPackStoreTests.Definition("a", entry.Revision);
+            fake.Description = "Altered text.";
+            envelope["Definitions"] = Convert.ToBase64String(Encoding.UTF8.GetBytes(LiveJson.Serialize(new[] { fake })));
+            return Encoding.UTF8.GetBytes(envelope.ToJsonString());
+        }
+
+        _temp.WriteBytes("a/2.pack", Tamper(next));
+        Assert.Equal(1, Offline()["a"]!.Revision);
+        Assert.Equal(2, a.PendingRevision);
+        _temp.WriteText("a/1.pack", "broken");
+        Assert.Null(Offline()["a"]);
+        Assert.Equal(1, Offline()["b"]!.Revision);
+
+        var poisoned = Pack("a", 3);
+        var bytes = Tamper(poisoned);
+        poisoned.Sha256 = PatchCatalogEntry.Hash(bytes);
+        _feed.Assets[poisoned.FileName] = bytes;
+        Publish(3, poisoned);
+        await Assert.ThrowsAsync<InvalidDataException>(() => _updater.CheckAsync(["a"], default));
+        Assert.Equal(2, a.HighestRevision);
+        _temp.WriteText("catalog.txt", "invalid");
+        Assert.Empty(Offline());
+    }
+
+    [Fact]
+    public async Task A_cancelled_first_download_stays_resumable_without_showing_phantom_patches()
+    {
+        Publish(1, Pack("a", 1));
+        await _updater.CheckAsync(["a"], default);
+        var a = Store("a");
+        Assert.True(a.Rollback());
+        Assert.True(a.Pinned);
+        Assert.Null(Offline()["a"]);
+        a.Unpin();
+        Assert.Equal(1, await _updater.CheckAsync(["a"], default));
+        Assert.Equal(1, Offline()["a"]!.Revision);
+    }
 
     [Fact]
     public async Task Only_changed_enabled_compatible_mods_download_and_newly_enabled_mods_can_join_the_same_release()

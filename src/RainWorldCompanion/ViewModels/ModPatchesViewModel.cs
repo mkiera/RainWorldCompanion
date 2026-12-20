@@ -93,9 +93,11 @@ public sealed partial class ModPatchGroupViewModel : ObservableObject
 
     public int ActiveCount { get; }
 
-    public string CountText => Live
-        ? $"{ActiveCount} of {ModPatchesViewModel.Count(Patches.Count)} active"
-        : ModPatchesViewModel.Count(Patches.Count);
+    public string CountText => Patches.Count == 0
+        ? CanResumeUpdates ? "Updates paused" : "Patches"
+        : Live
+            ? $"{ActiveCount} of {ModPatchesViewModel.Count(Patches.Count)} active"
+            : ModPatchesViewModel.Count(Patches.Count);
 
     public string PackText { get; internal set; } = "";
 
@@ -108,23 +110,28 @@ public sealed partial class ModPatchGroupViewModel : ObservableObject
     public bool CanResumeUpdates { get; internal set; }
 
     [RelayCommand]
-    private void Rollback() => _owner.Rollback(ModId);
+    private Task RollbackAsync() => _owner.ChangePackAsync(ModId, resume: false);
 
     [RelayCommand]
-    private void ResumeUpdates() => _owner.ResumeUpdates(ModId);
+    private Task ResumeUpdatesAsync() => _owner.ChangePackAsync(ModId, resume: true);
 }
 
 public sealed partial class ModPatchesViewModel : ObservableObject
 {
     private const string All = "*";
-    private const string RestartText = "Changes here apply the next time Rain World starts.";
+    private const string RestartText = "Changes apply the next time Rain World starts.";
 
-    private readonly Func<PatchDefinition[]?> _known;
+    private readonly Func<PatchCache> _known;
+    private readonly Func<bool, Task> _changed;
+    private readonly Func<bool> _gameRunning;
     private readonly Func<ModPatchReport?> _report;
 
-    public ModPatchesViewModel(Func<PatchDefinition[]?> known, Func<ModPatchReport?> report)
+    internal ModPatchesViewModel(Func<PatchCache> known, Func<ModPatchReport?> report,
+        Func<bool, Task> changed, Func<bool> gameRunning)
     {
         _known = known;
+        _changed = changed;
+        _gameRunning = gameRunning;
         _report = report;
         Refresh();
     }
@@ -144,6 +151,9 @@ public sealed partial class ModPatchesViewModel : ObservableObject
     private string problemText = "";
 
     [ObservableProperty]
+    private string updateProblem = "";
+
+    [ObservableProperty]
     private string actionError = "";
 
     [ObservableProperty]
@@ -152,8 +162,7 @@ public sealed partial class ModPatchesViewModel : ObservableObject
 
     public string AllToggleText => AllOff ? "Turn all patches on" : "Turn all patches off";
 
-    // Returns null for a mod that is not installed, which hides its patches unless one is active.
-    public Func<string, string?>? ModName { get; set; }
+    public Func<string, ModSyncRowViewModel?>? InstalledMod { get; set; }
 
     public event EventHandler? Rebuilt;
 
@@ -164,7 +173,7 @@ public sealed partial class ModPatchesViewModel : ObservableObject
 
     public void Refresh()
     {
-        PatchDefinition[] known = _known() ?? Array.Empty<PatchDefinition>();
+        var known = _known();
         ModPatchReport? report = _report();
 
         string[] disabled;
@@ -181,47 +190,23 @@ public sealed partial class ModPatchesViewModel : ObservableObject
         bool allOffNow = disabled.Contains(All, StringComparer.Ordinal);
         bool live = report is { Patches.Length: > 0 };
 
-        var statuses = new Dictionary<string, ModPatchStatus>(StringComparer.Ordinal);
-        var definitions = new Dictionary<string, PatchDefinition>(StringComparer.Ordinal);
-
-        foreach (PatchDefinition definition in known)
-        {
-            if (definition is { Id.Length: > 0 })
-            {
-                definitions[definition.Id] = definition;
-            }
-        }
-
-        if (live)
-        {
-            foreach (ModPatchStatus status in report!.Patches)
-            {
-                statuses[status.Definition.Id] = status;
-                definitions.TryAdd(status.Definition.Id, status.Definition);
-            }
-        }
-
+        var statuses = report?.Patches.ToDictionary(p => p.Definition.Id, StringComparer.Ordinal);
         string? keep = Selected?.ModId;
         _groups.Clear();
 
-        foreach (var byMod in definitions.Values.GroupBy(d => d.ModId, StringComparer.OrdinalIgnoreCase))
+        foreach (var (modId, files) in known.Files)
         {
-            string? installedName = ModName?.Invoke(byMod.Key);
-            bool anyActive = byMod.Any(d => statuses.TryGetValue(d.Id, out var s) && s.State == "active");
-
-            if (ModName is not null && installedName is null && !anyActive)
-            {
-                continue;
-            }
-
-            var items = byMod
+            var row = InstalledMod?.Invoke(modId);
+            if (row is null || (files.Withdrawn && files.Pending == 0 && !files.Pinned)) continue;
+            var items = files.Definitions
                 .OrderBy(d => d.Number)
                 .ThenBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase)
-                .Select(d => BuildItem(d, statuses.GetValueOrDefault(d.Id), live, disabled, allOffNow))
+                .Select(d => BuildItem(d, statuses?.GetValueOrDefault(d.Id), row.IsOn,
+                    files.Pending > 0 && files.Problem.Length == 0, disabled, allOffNow))
                 .ToList();
 
-            var group = new ModPatchGroupViewModel(this, byMod.Key, installedName ?? byMod.Key, items, live);
-            ReadPack(group);
+            var group = new ModPatchGroupViewModel(this, modId, row.Name, items, live);
+            DescribePack(group, files, row.IsOn);
             _groups.Add(group);
         }
 
@@ -238,7 +223,8 @@ public sealed partial class ModPatchesViewModel : ObservableObject
         else
         {
             SummaryText = $"{Count(total)} for your mods";
-            NoteText = "Start Rain World with Companion Game Hook to see which patches are active.";
+            NoteText = _gameRunning() ? RestartText :
+                "Start Rain World with Companion Game Hook to see which patches are active.";
         }
 
         Rebuilt?.Invoke(this, EventArgs.Empty);
@@ -247,7 +233,8 @@ public sealed partial class ModPatchesViewModel : ObservableObject
     private ModPatchItemViewModel BuildItem(
         PatchDefinition definition,
         ModPatchStatus? status,
-        bool live,
+        bool enabled,
+        bool pending,
         string[] disabled,
         bool allOffNow)
     {
@@ -272,17 +259,13 @@ public sealed partial class ModPatchesViewModel : ObservableObject
                 reason = allOffNow ? "All patches are turned off." : "You turned this patch off.";
             }
         }
-        else if (!live)
-        {
-            text = "Not checked";
-            kind = "unknown";
-            reason = "";
-        }
         else if (status is null)
         {
-            text = "Waiting for restart";
-            kind = "warn";
-            reason = "Not loaded in the running game. It loads the next time Rain World starts.";
+            (text, kind) = !enabled ? ("Mod off", "skip")
+                : _gameRunning() ? ("Waiting for restart", "warn")
+                : pending ? ("Ready for next launch", "unknown")
+                : ("Not checked", "unknown");
+            reason = "";
         }
         else
         {
@@ -301,57 +284,38 @@ public sealed partial class ModPatchesViewModel : ObservableObject
         return new ModPatchItemViewModel(this, definition, text, kind, reason, turnedOff, !allOffNow, active);
     }
 
-    private static void ReadPack(ModPatchGroupViewModel group)
+    private static void DescribePack(ModPatchGroupViewModel group, PatchFiles files, bool enabled)
     {
-        try
+        var text = new StringBuilder();
+        if (files.Problem.Length > 0)
+            text.Append(files.Problem);
+        else if (files.Withdrawn)
+            text.Append("These patches have been withdrawn.");
+        else if (files.Pending > 0)
+            text.Append($"Revision {files.Pending} is ready for the next start with this mod enabled.");
+        else if (files.Active > 0)
+            text.Append($"Downloaded revision {files.Active}.");
+        else if (!files.Pinned)
+            text.Append(enabled ? "Waiting for a patch download." : "Enable this mod to download its patches.");
+
+        if (files.Pinned)
+            text.Append(" Automatic updates are paused for this mod.");
+
+        group.PackText = text.ToString().Trim();
+        group.CanResumeUpdates = files.Pinned;
+        if (files.Withdrawn) return;
+        if (files.Pending > 0)
         {
-            if (PatchPackInstallation.Open(group.ModId) is not { } store)
-            {
-                group.PackText = "Patch files: the ones that came with Companion.";
-                return;
-            }
-
-            int active = store.ActiveRevision;
-            int pending = store.PendingRevision;
-            int previous = store.PreviousRevision;
-            bool pinned = store.Pinned;
-
-            var text = new StringBuilder(active > 0
-                ? $"Patch files: revision {active}."
-                : "Patch files: the ones that came with Companion.");
-
-            if (pending > 0)
-            {
-                text.Append($" Revision {pending} loads the next time Rain World starts.");
-            }
-
-            if (pinned)
-            {
-                text.Append(" Automatic patch updates are paused for this mod.");
-            }
-
-            group.PackText = text.ToString();
-            if (pending > 0)
-            {
-                group.CanRollback = true;
-                group.RollbackText = "Cancel update";
-                group.RollbackHint = "Keep the patch files in use now and pause this mod's patch updates.";
-            }
-            else if (active > 0)
-            {
-                group.CanRollback = true;
-                group.RollbackText = previous > 0 ? $"Roll back to revision {previous}" : "Remove downloaded patches";
-                group.RollbackHint = (previous > 0
-                    ? "Use this mod's earlier patch files"
-                    : "Go back to the patches that came with Companion, if it has any for this mod,")
-                    + " and pause its patch updates. Applies the next time Rain World starts.";
-            }
-
-            group.CanResumeUpdates = pinned;
+            group.CanRollback = true;
+            group.RollbackText = "Cancel update";
+            group.RollbackHint = "Cancel this download for the next launch and pause updates for this mod.";
         }
-        catch (Exception ex)
+        else if (files.Active > 0)
         {
-            group.PackText = "Could not read this mod's patch files. " + ex.GetBaseException().Message;
+            group.CanRollback = true;
+            group.RollbackText = files.Previous > 0 ? $"Roll back to revision {files.Previous}" : "Remove downloaded patches";
+            group.RollbackHint = (files.Previous > 0 ? "Use the earlier revision" : "Remove this mod’s patches")
+                + " and pause updates for this mod. Applies when Rain World next starts.";
         }
     }
 
@@ -373,36 +337,26 @@ public sealed partial class ModPatchesViewModel : ObservableObject
     [RelayCommand]
     private void ToggleAll() => SetDisabled(All, !AllOff);
 
-    internal void Rollback(string modId)
+    internal async Task ChangePackAsync(string modId, bool resume)
     {
         ActionError = "";
         try
         {
-            if (PatchPackInstallation.Open(modId)?.Rollback() != true)
+            bool changed = await Task.Run(() =>
             {
-                ActionError = "There was nothing to roll back.";
-            }
+                if (PatchPackInstallation.Open(modId) is not { } store) return false;
+                if (!resume) return store.Rollback();
+                store.Unpin();
+                return true;
+            });
+            if (!changed)
+                ActionError = resume ? "Could not resume updates." : "There was nothing to roll back.";
+            await _changed(resume && changed);
         }
         catch (Exception ex)
         {
-            ActionError = "Could not roll back. " + ex.GetBaseException().Message;
+            ActionError = (resume ? "Could not resume updates. " : "Could not roll back. ")
+                + ex.GetBaseException().Message;
         }
-
-        Refresh();
-    }
-
-    internal void ResumeUpdates(string modId)
-    {
-        ActionError = "";
-        try
-        {
-            PatchPackInstallation.Open(modId)?.Unpin();
-        }
-        catch (Exception ex)
-        {
-            ActionError = "Could not resume updates. " + ex.GetBaseException().Message;
-        }
-
-        Refresh();
     }
 }

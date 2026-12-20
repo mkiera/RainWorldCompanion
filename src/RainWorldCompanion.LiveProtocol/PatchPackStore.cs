@@ -7,18 +7,20 @@ namespace RainWorldCompanion.LiveProtocol;
 
 public sealed class VerifiedPatchPack
 {
-    internal VerifiedPatchPack(string modId, int revision, int minimumLoaderApi, byte[] assemblyBytes)
+    internal VerifiedPatchPack(string modId, int revision, int minimumLoaderApi, byte[] assemblyBytes, PatchDefinition[] definitions)
     {
         ModId = modId;
         Revision = revision;
         MinimumLoaderApi = minimumLoaderApi;
         AssemblyBytes = assemblyBytes;
+        Definitions = definitions;
     }
 
     public string ModId { get; }
     public int Revision { get; }
     public int MinimumLoaderApi { get; }
     public byte[] AssemblyBytes { get; }
+    public PatchDefinition[] Definitions { get; }
     public bool Withdrawn => AssemblyBytes.Length == 0;
 }
 
@@ -26,17 +28,19 @@ public sealed class PatchPackStore
 {
     public const int MaximumAssemblyBytes = 4 * 1024 * 1024;
     public const int MaximumPackageBytes = 12 * 1024 * 1024;
+    private const int MaximumDefinitionBytes = 1024 * 1024;
+    private const int MinimumFormatApi = 3;
     private readonly string _directory;
     private readonly string _modId;
     private readonly RSAParameters _publicKey;
     private readonly int _loaderApi;
 
-    public PatchPackStore(string directory, RSAParameters publicKey, int loaderApi, string modId = "")
+    public PatchPackStore(string directory, RSAParameters publicKey, int loaderApi, string modId)
     {
         if (string.IsNullOrWhiteSpace(directory)) throw new ArgumentException("A patch directory is required.", nameof(directory));
         if (loaderApi < 1) throw new ArgumentOutOfRangeException(nameof(loaderApi));
         _directory = Path.GetFullPath(directory);
-        _modId = modId == "" ? "" : PatchCatalogEntry.Normalize(modId);
+        _modId = PatchCatalogEntry.Normalize(modId);
         _publicKey = publicKey;
         _loaderApi = loaderApi;
     }
@@ -49,31 +53,50 @@ public sealed class PatchPackStore
         [DataMember(IsRequired = true)] public int MinimumLoaderApi;
         [DataMember(IsRequired = true)] public string Assembly = "";
         [DataMember(IsRequired = true)] public string Sha256 = "";
+        [DataMember(IsRequired = true)] public string Definitions = "";
         [DataMember(IsRequired = true)] public string Signature = "";
 
         // Sign a fixed representation so JSON formatting cannot affect verification between .NET and Mono.
         public byte[] Manifest() => Encoding.UTF8.GetBytes(FormattableString.Invariant(
-            $"RainWorldCompanion.PatchPack/2\n{ModId}\n{Revision}\n{MinimumLoaderApi}\n{Sha256}\n"));
+            $"RainWorldCompanion.PatchPack/3\n{ModId}\n{Revision}\n{MinimumLoaderApi}\n{Sha256}\n{Definitions}\n"));
     }
 
-    public static byte[] CreatePackage(byte[] assemblyBytes, int revision, int minimumLoaderApi, RSA signingKey, string modId = "")
+    public static byte[] CreatePackage(byte[] assemblyBytes, int revision, int minimumLoaderApi, RSA signingKey,
+        string modId, PatchDefinition[] definitions)
     {
         if (assemblyBytes.Length is 0 or > MaximumAssemblyBytes) throw new ArgumentOutOfRangeException(nameof(assemblyBytes));
-        return Sign(assemblyBytes, revision, minimumLoaderApi, signingKey, modId);
+        return Sign(assemblyBytes, revision, minimumLoaderApi, signingKey, modId, definitions);
     }
 
-    public static byte[] CreateWithdrawal(int revision, RSA signingKey, string modId = "") =>
-        Sign(Array.Empty<byte>(), revision, 1, signingKey, modId);
+    public static byte[] CreateWithdrawal(int revision, RSA signingKey, string modId) =>
+        Sign(Array.Empty<byte>(), revision, MinimumFormatApi, signingKey, modId, Array.Empty<PatchDefinition>());
 
-    private static byte[] Sign(byte[] assemblyBytes, int revision, int minimumLoaderApi, RSA signingKey, string modId)
+    private static void ValidateDefinitions(PatchDefinition[] definitions, string modId, bool withdrawn)
+    {
+        if (definitions is not { Length: <= ModPatchReport.MaximumPatches } || (definitions.Length == 0) != withdrawn)
+            throw new InvalidDataException("Invalid patch definition count.");
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        var numbers = new HashSet<int>();
+        foreach (var definition in definitions)
+            if (definition?.IsValid() != true || !string.Equals(definition.ModId, modId, StringComparison.OrdinalIgnoreCase)
+                || !ids.Add(definition.Id) || definition.Number > 0 && !numbers.Add(definition.Number))
+                throw new InvalidDataException("Invalid, duplicate or mismatched patch definition.");
+    }
+
+    private static byte[] Sign(byte[] assemblyBytes, int revision, int minimumLoaderApi, RSA signingKey,
+        string modId, PatchDefinition[] definitions)
     {
         if (revision < 1) throw new ArgumentOutOfRangeException(nameof(revision));
-        if (minimumLoaderApi < 1) throw new ArgumentOutOfRangeException(nameof(minimumLoaderApi));
+        if (minimumLoaderApi < MinimumFormatApi) throw new ArgumentOutOfRangeException(nameof(minimumLoaderApi));
         if (signingKey.KeySize < 2048) throw new ArgumentException("Patch signing requires at least 2048 bits.", nameof(signingKey));
+        ValidateDefinitions(definitions, modId, assemblyBytes.Length == 0);
+        var metadata = Encode(definitions);
+        if (metadata.Length > MaximumDefinitionBytes) throw new InvalidDataException("Patch definitions are too large.");
         var envelope = new Package
         {
-            ModId = modId == "" ? "" : PatchCatalogEntry.Normalize(modId),
+            ModId = PatchCatalogEntry.Normalize(modId),
             Revision = revision, MinimumLoaderApi = minimumLoaderApi,
+            Definitions = Convert.ToBase64String(metadata),
             Assembly = Convert.ToBase64String(assemblyBytes),
             Sha256 = Hash(assemblyBytes)
         };
@@ -85,10 +108,11 @@ public sealed class PatchPackStore
     {
         if (package.Length is 0 or > MaximumPackageBytes) throw new InvalidDataException("Invalid patch pack size.");
         var envelope = Decode<Package>(package);
-        if (envelope.Revision < 1 || envelope.MinimumLoaderApi < 1 || envelope.MinimumLoaderApi > loaderApi)
+        if (envelope.Revision < 1 || envelope.MinimumLoaderApi < MinimumFormatApi || envelope.MinimumLoaderApi > loaderApi)
             throw new InvalidDataException("The patch pack revision or loader requirement is unsupported.");
         if (envelope.Assembly == null || envelope.Sha256 == null ||
-            envelope.ModId != "" && envelope.ModId != PatchCatalogEntry.Normalize(envelope.ModId))
+            envelope.Definitions is not { Length: > 0 and <= (MaximumDefinitionBytes + 2) / 3 * 4 } ||
+            envelope.ModId != PatchCatalogEntry.Normalize(envelope.ModId))
             throw new InvalidDataException("Missing or invalid patch pack data.");
         byte[] assembly;
         try { assembly = Convert.FromBase64String(envelope.Assembly); }
@@ -96,7 +120,13 @@ public sealed class PatchPackStore
         if (assembly.Length > MaximumAssemblyBytes || envelope.Sha256 != Hash(assembly))
             throw new InvalidDataException("The patch assembly does not match its manifest.");
         VerifySignature(envelope.Manifest(), envelope.Signature, publicKey);
-        return new VerifiedPatchPack(envelope.ModId, envelope.Revision, envelope.MinimumLoaderApi, assembly);
+        byte[] metadata;
+        try { metadata = Convert.FromBase64String(envelope.Definitions); }
+        catch (FormatException error) { throw new InvalidDataException("Invalid patch definition encoding.", error); }
+        if (metadata.Length > MaximumDefinitionBytes) throw new InvalidDataException("Patch definitions are too large.");
+        var definitions = Decode<PatchDefinition[]>(metadata);
+        ValidateDefinitions(definitions, envelope.ModId, assembly.Length == 0);
+        return new VerifiedPatchPack(envelope.ModId, envelope.Revision, envelope.MinimumLoaderApi, assembly, definitions);
     }
 
     internal static void VerifySignature(byte[] manifest, string signature, RSAParameters key)
@@ -132,6 +162,7 @@ public sealed class PatchPackStore
         [DataMember(IsRequired = true)] public int Active;
         [DataMember(IsRequired = true)] public int Previous;
         [DataMember(IsRequired = true)] public bool Pinned;
+        [DataMember(EmitDefaultValue = false)] public string? CancelledHash;
     }
 
     public int PendingRevision
@@ -148,6 +179,11 @@ public sealed class PatchPackStore
     public int ActiveRevision => ReadState().Active;
     public bool Pinned => ReadState().Pinned;
 
+    public bool CanStage(int revision, string sha256) => CanStage(ReadState(), revision, sha256);
+
+    private static bool CanStage(State state, int revision, string sha256) => !state.Pinned &&
+        (revision > state.Highest || revision == state.Highest && state.CancelledHash != null && state.CancelledHash == sha256);
+
     public bool Stage(byte[] package)
     {
         if (package.Length > MaximumPackageBytes) throw new InvalidDataException("Invalid patch pack size.");
@@ -155,12 +191,31 @@ public sealed class PatchPackStore
         var revision = VerifyTarget(package, _loaderApi).Revision;
         using var lease = Acquire();
         var state = ReadState();
-        if (state.Pinned || revision <= state.Highest) return false;
+        if (!CanStage(state, revision, PatchCatalogEntry.Hash(package))) return false;
         var obsolete = state.Pending;
         WriteAtomically(PathFor(revision), package);
         state.Pending = state.Highest = revision;
+        state.CancelledHash = null;
         Save(state, obsolete);
         return true;
+    }
+
+    public VerifiedPatchPack? Peek()
+    {
+        if (!File.Exists(StatePath)) return null;
+        // Companion must not consume a trial or treat a still-starting game as a crash.
+        var state = ReadState();
+        foreach (var revision in new[] { state.Pending, state.Trial, state.Active, state.Previous })
+        {
+            if (revision == 0) continue;
+            try
+            {
+                var pack = ReadPack(revision);
+                if (pack.MinimumLoaderApi <= _loaderApi) return pack;
+            }
+            catch (Exception error) when (error is InvalidDataException or FileNotFoundException) { }
+        }
+        return null;
     }
 
     public VerifiedPatchPack? Load()
@@ -245,6 +300,12 @@ public sealed class PatchPackStore
             state.Previous = 0;
         }
         if (state.Active != 0 && ReadPack(state.Active).MinimumLoaderApi > _loaderApi) return false;
+        // Only explicit cancellation permits the exact same release again after the user resumes updates.
+        if (state.Highest == Math.Max(retired, Math.Max(cancelled, trial)))
+        {
+            try { state.CancelledHash = PatchCatalogEntry.Hash(ReadBounded(PathFor(state.Highest), MaximumPackageBytes)); }
+            catch (Exception error) when (error is InvalidDataException or FileNotFoundException) { }
+        }
         Save(state, cancelled, retired, trial);
         return true;
     }
@@ -280,6 +341,8 @@ public sealed class PatchPackStore
         try { state = Decode<State>(ReadBounded(StatePath, 4096)); }
         catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException) { return new State(); }
         if (state.Highest < 0 || state.Active < 0 || state.Active > state.Highest || state.Previous < 0 ||
+            state.CancelledHash != null && (state.CancelledHash.Length != 64 || state.Active >= state.Highest ||
+                state.Pending != 0 || state.Trial != 0) ||
             (state.Previous != 0 && state.Previous >= state.Active) ||
             (state.Trial != 0 && (state.Trial <= state.Active || state.Trial > state.Highest || state.Pinned ||
                 (state.Pending != 0 && state.Pending <= state.Trial))) ||
