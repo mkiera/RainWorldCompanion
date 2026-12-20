@@ -8,6 +8,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using RainWorldCompanion.Core.CompanionMods;
 using RainWorldCompanion.Core.Live;
 using RainWorldCompanion.Core.Mods;
+using RainWorldCompanion.Core.ModPatches;
 using RainWorldCompanion.Core.Updates;
 using RainWorldCompanion.LiveProtocol;
 using RainWorldCompanion.Views;
@@ -50,6 +51,7 @@ public sealed partial class MainViewModel
                 ["App version"] = _appVersion, ["Game running"] = IsGameRunning.ToString(),
                 ["Configured game installation"] = _settings.GameInstallPath ?? "Unset",
                 ["Update channel"] = _settings.UpdateChannel,
+                ["Mod patch update"] = _patchUpdateStatus,
                 ["Update deferred"] = _modUpdateDeferred.ToString(),
                 ["Install requested"] = (_settings.CompanionModInstallRequestedPath is not null).ToString(),
                 ["Next update check (UTC)"] = _nextModUpdate.ToString("O")
@@ -61,6 +63,7 @@ public sealed partial class MainViewModel
     private readonly HttpClient _modHttp = new() { Timeout = TimeSpan.FromSeconds(30) };
     private bool _livePolling;
     private DateTimeOffset _nextModUpdate;
+    private string _patchUpdateStatus = "Not checked";
     private DateTimeOffset _nextModSetupAttempt;
     private bool _modUpdateDeferred;
     private bool _modRemovalDeferred;
@@ -379,6 +382,7 @@ public sealed partial class MainViewModel
             }
             else if (status.Installed && (_modUpdateDeferred ? !IsGameRunning : DateTimeOffset.UtcNow >= _nextModUpdate))
             {
+                if (status.Ready && DateTimeOffset.UtcNow >= _nextModUpdate) _ = CheckPatchPackAsync(_shutdown.Token);
                 _nextModUpdate = DateTimeOffset.UtcNow.AddHours(6);
                 await ManageCompanionModAsync(manager, status.Version, false);
             }
@@ -389,6 +393,26 @@ public sealed partial class MainViewModel
             Live.OperationText = "Companion Game Hook check failed: " + error.Message;
         }
         finally { _livePolling = false; }
+    }
+
+    private async Task CheckPatchPackAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            _patchUpdateStatus = await Task.Run(async () =>
+            {
+                if (PatchPackInstallation.Open() is not { } store) return "Bundled patches only";
+                await new PatchPackUpdater(_modHttp, store).CheckAsync(cancellationToken);
+                if (store.Pinned) return $"Pinned to pack {store.ActiveRevision}";
+                int pending = store.PendingRevision;
+                return pending > 0 ? $"Pack {pending} ready for next launch" : "No pending pack";
+            }, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            _patchUpdateStatus = "Patch update failed. " + error.GetBaseException().Message;
+        }
     }
 
     private async Task InstallCompanionModAsync()

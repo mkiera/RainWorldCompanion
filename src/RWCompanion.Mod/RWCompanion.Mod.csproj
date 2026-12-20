@@ -5,6 +5,8 @@
     <RestoreAdditionalProjectSources>https://nuget.bepinex.dev/v3/index.json</RestoreAdditionalProjectSources>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="..\RWCompanion.Patches\RWCompanion.Patches.csproj" ReferenceOutputAssembly="false" />
+    <EmbeddedResource Include="..\RWCompanion.Patches\bin\$(Configuration)\net48\RWCompanion.Patches.dll" LogicalName="Patches.bundled.dll" />
     <Compile Include="..\RainWorldCompanion.Core\Saves\SaveReferencePair.cs" Link="SaveReferencePair.cs" />
     <ProjectReference Include="..\RainWorldCompanion.LiveProtocol\RainWorldCompanion.LiveProtocol.csproj" />
     <PackageReference Include="BepInEx.Core" Version="5.4.17" IncludeAssets="compile" PrivateAssets="all" />

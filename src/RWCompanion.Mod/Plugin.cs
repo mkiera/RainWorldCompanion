@@ -26,6 +26,7 @@ public sealed class Plugin : BaseUnityPlugin
     private volatile string[] _enabledMods = Array.Empty<string>();
     private MeadowHostControl? _hostControl;
     private ActiveModInventory? _activeModInventory;
+    private ModPatchRuntime? _modPatches;
     private readonly FramePerformanceSampler _performance = new();
     private Func<bool>? _readGamePaused;
 
@@ -43,6 +44,8 @@ public sealed class Plugin : BaseUnityPlugin
     }
     public void OnDisable()
     {
+        _modPatches?.Dispose();
+        _modPatches = null;
         SaveSyncHook.Uninstall();
         LocalSaveHook.Uninstall();
         _performance.Reset();
@@ -65,6 +68,9 @@ public sealed class Plugin : BaseUnityPlugin
             {
                 object[] activeMods = GameAccess.Items(GameAccess.Get(GameAccess.FindType("ModManager"), "ActiveMods")).ToArray();
                 _enabledMods = activeMods.Select(mod => GameAccess.Text(mod, "id")).ToArray();
+                if (_enabledMods.Contains("rwcompanion", StringComparer.OrdinalIgnoreCase))
+                    _modPatches ??= new ModPatchRuntime(message => Logger.LogWarning(message));
+                _modPatches?.Observe(_enabledMods);
                 _activeModInventory?.Observe(activeMods);
             }
             if (!_enabledMods.Contains("rwcompanion", StringComparer.OrdinalIgnoreCase))
@@ -169,6 +175,7 @@ public sealed class Plugin : BaseUnityPlugin
                 EnabledExpansions = _enabledMods.Where(id => id is "moreslugcats" or "watcher").ToArray(),
                 ActiveMods = modInventory.Mods,
                 ActiveModsTruncated = modInventory.Truncated,
+                ModPatches = _modPatches?.Report,
                 Players = players,
                 Meadow = _meadowLogs.CaptureTelemetry(players),
                 Trace = ReadTrace(loop, game, session)
@@ -192,6 +199,7 @@ public sealed class Plugin : BaseUnityPlugin
                 GameInstallPath = Path.GetDirectoryName(Application.dataPath) ?? "",
                 ActiveMods = modInventory.Mods,
                 ActiveModsTruncated = modInventory.Truncated,
+                ModPatches = _modPatches?.Report,
                 State = "unavailable"
             });
         }

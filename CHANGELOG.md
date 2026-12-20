@@ -13,6 +13,8 @@ worded as things ended up. The pre-release sections stay for their tags.
 
 ## Unreleased
 
+- Companion Game Hook can apply fixes for supported mod builds without changing their files. The first fix helps Rain Meadow LAN players stay connected when loading takes a long time.
+
 ## 1.5.2 - 2026-12-20
 
 - Companion can now recover campaigns that Rain World shows as empty after an interrupted save.
