@@ -17,7 +17,8 @@ internal sealed class ModPatchRuntime(Action<string> warn) : IDisposable
     {
         if (_disabled.Contains("*")) return;
         if (_enabled != null && Interlocked.Exchange(ref _assembliesChanged, 0) == 0
-            && enabled.SequenceEqual(_enabled, StringComparer.OrdinalIgnoreCase)) return;
+            && enabled.SequenceEqual(_enabled, StringComparer.OrdinalIgnoreCase)
+            && !_packs.Values.Any(pack => pack.PeerStatusChanged)) return;
         try
         {
             if (_enabled == null)
@@ -83,6 +84,7 @@ internal sealed class ModPatchRuntime(Action<string> warn) : IDisposable
         private readonly List<Entry> _entries = new();
         private bool _loaded;
         public bool Running { get; private set; }
+        public bool PeerStatusChanged => Running && _entries.Any(e => e.PeerStatusChanged);
         public int Revision { get; private set; }
         public string Problem { get; private set; } = "";
 
@@ -173,11 +175,22 @@ internal sealed class ModPatchRuntime(Action<string> warn) : IDisposable
         public PatchDefinition Definition => definition;
         public ModPatchStatus Status { get; private set; } = new() { Definition = definition, PackRevision = revision };
 
+        public bool PeerStatusChanged
+        {
+            get
+            {
+                if (_handle == null || patch is not IPeerModPatch peer) return false;
+                try { return peer.HasCompatiblePeers != (Status.State == "active"); }
+                catch { return true; }
+            }
+        }
+
         public void Update(bool disabled, IEnumerable<Assembly> candidates, Action<string> log)
         {
             if (Status.State == "failed") return;
             if (disabled) Set("disabled", "Disabled for this installation.");
-            else if (definition.Scope != "local") Set("skipped", "Requires multiplayer support.");
+            else if (definition.Scope != "local" && !(definition.Scope == "shared" && patch is IPeerModPatch))
+                Set("skipped", "Requires multiplayer support.");
             else
             {
                 try
@@ -191,7 +204,10 @@ internal sealed class ModPatchRuntime(Action<string> warn) : IDisposable
                     else
                     {
                         _handle ??= patch.Apply(matches[0]) ?? throw new InvalidOperationException("Missing patch handle.");
-                        Set("active", "");
+                        // Leave the listener attached while players join, leave or change lobbies.
+                        if (patch is IPeerModPatch { HasCompatiblePeers: false })
+                            Set("skipped", ModPatchStatus.WaitingForPeers);
+                        else Set("active", "");
                         return;
                     }
                 }

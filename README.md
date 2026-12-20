@@ -108,7 +108,7 @@ and the 10 most recent lists captured before Apply separately from save backups.
 ## Mods
 
 The [Rain World patches catalogue](https://github.com/mkiera/RainWorldPatches) lists fixes for each mod, links to their source and shows which builds they support.
-Select a mod in Companion to see its patches. Stable patches are on by default. Choose **Turn on** beside a beta patch to test it. Game Hook applies them at launch and leaves Workshop files unchanged.
+Select a mod in Companion to see its patches. Stable patches are on by default. Choose **Turn on** beside a beta patch to test it. Game Hook loads them at launch and leaves Workshop files unchanged. Multiplayer patches wait for other players with the same fix enabled.
 
 The Mods window turns Rain World's mods on and off without opening the game. It lists every mod
 you have with a tick beside it, and Apply writes what the game reads the next time it starts.

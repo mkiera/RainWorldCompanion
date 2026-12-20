@@ -281,6 +281,8 @@ public sealed partial class ModPatchesViewModel : ObservableObject
                 "active" => ("Active", "ok", ""),
                 "disabled" => ("Turns on at next start", "warn",
                     "Turned off in the running game. It applies the next time Rain World starts."),
+                "skipped" when status.Reason == ModPatchStatus.WaitingForPeers =>
+                    ("Waiting for players", "warn", status.Reason),
                 "failed" => ("Failed", "danger",
                     status.Reason.Length > 0 ? status.Reason : "The patch could not be applied."),
                 _ => ("Skipped", "skip",

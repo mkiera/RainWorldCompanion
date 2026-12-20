@@ -29,6 +29,28 @@ public sealed class PatchPackStoreTests : IDisposable
     };
 
     [Fact]
+    public void Only_peer_aware_loaders_can_stage_a_pack_with_shared_fixes()
+    {
+        var peer = Definition(Target);
+        peer.Scope = "shared";
+        peer.Beta = true;
+        Assert.Throws<InvalidDataException>(() => PatchPackStore.CreatePackage([1], 1, 4, _signer, Target, [peer]));
+        var key = _signer.ExportParameters(false);
+        var legacy = new PatchPackStore(_temp.Path, key, 4, Target);
+        Assert.True(legacy.Stage(Pack(1, 3)));
+        Assert.Equal(1, legacy.Load()!.Revision);
+        legacy.Confirm(1);
+        var package = PatchPackStore.CreatePackage([2], 2, 5, _signer, Target, [peer]);
+        Assert.Throws<InvalidDataException>(() => legacy.Stage(package));
+        Assert.True(Store.Stage(package));
+        Assert.Equal(1, legacy.Load()!.Revision);
+        Assert.Equal(2, Store.PendingRevision);
+        Assert.Equal("shared", Assert.Single(Store.Load()!.Definitions).Scope);
+        Store.Confirm(2);
+        Assert.Equal(1, legacy.Load()!.Revision);
+    }
+
+    [Fact]
     public void Catalog_signature_covers_each_target_file_and_requirement()
     {
         var file = PatchPackStore.CreatePackage([1, 2, 3], 4, Api, _signer, "Example.A", [Definition("example.a")]);
@@ -52,7 +74,7 @@ public sealed class PatchPackStoreTests : IDisposable
             else if (field == "Drop") entries.RemoveAt(0);
             else if (field == "ModId") entries[1]![field] = "another";
             else if (field == "Sha256") entries[1]![field] = read.Entries[0].Sha256;
-            else entries[1]![field] = 5;
+            else entries[1]![field] = entries[1]![field]!.GetValue<int>() + 1;
             Assert.Throws<InvalidDataException>(() => PatchCatalog.Verify(Encoding.UTF8.GetBytes(changed.ToJsonString()), key));
         }
     }

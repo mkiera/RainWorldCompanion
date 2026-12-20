@@ -8,6 +8,11 @@ public interface IModPatch
     IDisposable Apply(Assembly target);
 }
 
+public interface IPeerModPatch : IModPatch
+{
+    bool HasCompatiblePeers { get; }
+}
+
 public sealed class PatchDefinition
 {
     public string Id { get; set; } = "";
@@ -43,6 +48,7 @@ public sealed class PatchDefinition
 
 public sealed class ModPatchStatus
 {
+    public const string WaitingForPeers = "Waiting for other players to enable the same patch revision.";
     public int PackRevision { get; set; }
     public PatchDefinition Definition { get; set; } = new();
     public string State { get; set; } = "";

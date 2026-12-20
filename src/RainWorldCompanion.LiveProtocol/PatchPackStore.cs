@@ -78,7 +78,9 @@ public sealed class PatchPackStore
         var ids = new HashSet<string>(StringComparer.Ordinal);
         var numbers = new HashSet<int>();
         foreach (var definition in definitions)
-            if (definition?.IsValid() != true || (definition.Beta && minimumLoaderApi < 4) || !string.Equals(definition.ModId, modId, StringComparison.OrdinalIgnoreCase)
+            if (definition?.IsValid() != true || (definition.Beta && minimumLoaderApi < 4)
+                || (definition.Scope == "shared" && minimumLoaderApi < 5)
+                || !string.Equals(definition.ModId, modId, StringComparison.OrdinalIgnoreCase)
                 || !ids.Add(definition.Id) || definition.Number > 0 && !numbers.Add(definition.Number))
                 throw new InvalidDataException("Invalid, duplicate or mismatched patch definition.");
     }
