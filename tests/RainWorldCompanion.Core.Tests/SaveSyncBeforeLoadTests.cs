@@ -146,6 +146,8 @@ public sealed class SaveSyncBeforeLoadTests
             SaveSyncHandler = (_, ct) =>
             {
                 Interlocked.Exchange(ref started, 1);
+                // Hold up cancellation callbacks so the handler can return before WaitAsync sees the timeout.
+                ct.Register(() => Thread.Sleep(200));
                 ct.WaitHandle.WaitOne(TimeSpan.FromSeconds(20));
                 cancelledInHandler.TrySetResult(ct.IsCancellationRequested);
                 return new LiveSaveSyncResult { Message = "late" };
