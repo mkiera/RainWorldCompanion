@@ -27,62 +27,6 @@
             <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
         </Style>
 
-        <!-- The tick is the mod's state, not a request to change it, so a row nothing is doing
-             anything to still shows where it stands. -->
-        <DataTemplate x:Key="ModToggleRow">
-            <Grid Margin="0,3">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-
-                <CheckBox Grid.Column="0" Margin="0,1,8,0" VerticalAlignment="Top"
-                          IsChecked="{Binding Wanted, Mode=TwoWay}"
-                          IsEnabled="{Binding Installed}"
-                          AutomationProperties.Name="{Binding AccessibleName}" />
-
-                <StackPanel Grid.Column="1" Margin="0,0,10,0">
-                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                    <TextBlock Text="{Binding DetailText}" Style="{StaticResource Text.Muted}"
-                               TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding StateText}" TextWrapping="Wrap"
-                               Foreground="{DynamicResource Brush.Accent}"
-                               Visibility="{Binding StateText, Converter={StaticResource StringToVis}}" />
-                </StackPanel>
-
-                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,0,8,0"
-                            Visibility="{Binding HasPatches, Converter={StaticResource BoolToVis}}">
-                    <Button Style="{StaticResource PatchChipButton}" Click="OnShowPatches"
-                            ToolTip="{Binding PatchHint}"
-                            AutomationProperties.Name="{Binding PatchAccessibleName}">
-                        <StackPanel Orientation="Horizontal">
-                            <Border Style="{StaticResource PatchChip}"
-                                    Background="{DynamicResource Brush.OkSoft}"
-                                    Visibility="{Binding PatchActiveText, Converter={StaticResource StringToVis}}">
-                                <TextBlock Text="{Binding PatchActiveText}" FontSize="12" FontWeight="SemiBold"
-                                           Foreground="{DynamicResource Brush.Ok}" />
-                            </Border>
-                            <Border Style="{StaticResource PatchChip}" Margin="4,0,0,0"
-                                    Background="{DynamicResource Brush.PanelAlt}"
-                                    BorderBrush="{DynamicResource Brush.Border}"
-                                    Visibility="{Binding PatchOtherText, Converter={StaticResource StringToVis}}">
-                                <TextBlock Text="{Binding PatchOtherText}" FontSize="12" FontWeight="SemiBold"
-                                           Foreground="{DynamicResource Brush.TextMuted}" />
-                            </Border>
-                        </StackPanel>
-                    </Button>
-                </StackPanel>
-
-                <Button Grid.Column="3" VerticalAlignment="Top"
-                        Style="{StaticResource Button.Tiny}"
-                        Content="Steam Workshop"
-                        Click="OnOpenWorkshopPage"
-                        Visibility="{Binding HasWorkshopPage, Converter={StaticResource BoolToVis}}" />
-            </Grid>
-        </DataTemplate>
-
         <Style x:Key="PatchChip" TargetType="Border">
             <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="BorderThickness" Value="1" />
@@ -140,6 +84,62 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
+
+        <!-- The tick is the mod's state, not a request to change it, so a row nothing is doing
+             anything to still shows where it stands. -->
+        <DataTemplate x:Key="ModToggleRow">
+            <Grid Margin="0,3">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <CheckBox Grid.Column="0" Margin="0,1,8,0" VerticalAlignment="Top"
+                          IsChecked="{Binding Wanted, Mode=TwoWay}"
+                          IsEnabled="{Binding Installed}"
+                          AutomationProperties.Name="{Binding AccessibleName}" />
+
+                <StackPanel Grid.Column="1" Margin="0,0,10,0">
+                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding DetailText}" Style="{StaticResource Text.Muted}"
+                               TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding StateText}" TextWrapping="Wrap"
+                               Foreground="{DynamicResource Brush.Accent}"
+                               Visibility="{Binding StateText, Converter={StaticResource StringToVis}}" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,0,8,0"
+                            Visibility="{Binding HasPatches, Converter={StaticResource BoolToVis}}">
+                    <Button Style="{StaticResource PatchChipButton}" Click="OnShowPatches"
+                            ToolTip="{Binding PatchHint}"
+                            AutomationProperties.Name="{Binding PatchAccessibleName}">
+                        <StackPanel Orientation="Horizontal">
+                            <Border Style="{StaticResource PatchChip}"
+                                    Background="{DynamicResource Brush.OkSoft}"
+                                    Visibility="{Binding PatchActiveText, Converter={StaticResource StringToVis}}">
+                                <TextBlock Text="{Binding PatchActiveText}" FontSize="12" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource Brush.Ok}" />
+                            </Border>
+                            <Border Style="{StaticResource PatchChip}" Margin="4,0,0,0"
+                                    Background="{DynamicResource Brush.PanelAlt}"
+                                    BorderBrush="{DynamicResource Brush.Border}"
+                                    Visibility="{Binding PatchOtherText, Converter={StaticResource StringToVis}}">
+                                <TextBlock Text="{Binding PatchOtherText}" FontSize="12" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource Brush.TextMuted}" />
+                            </Border>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+
+                <Button Grid.Column="3" VerticalAlignment="Top"
+                        Style="{StaticResource Button.Tiny}"
+                        Content="Steam Workshop"
+                        Click="OnOpenWorkshopPage"
+                        Visibility="{Binding HasWorkshopPage, Converter={StaticResource BoolToVis}}" />
+            </Grid>
+        </DataTemplate>
 
         <Style x:Key="ModsTab" TargetType="RadioButton">
             <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
