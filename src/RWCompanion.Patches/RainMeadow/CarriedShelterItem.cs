@@ -10,9 +10,11 @@ public sealed class CarriedShelterItem() : MeadowPatch(40)
     private static Type story = null!;
     private static Type extensions = null!;
     private static readonly Dictionary<object, (object OnlineId, string SavedId, string Shelter, object Type)> Guests = new();
+    private static readonly HashSet<object> Resolved = new();
     private static object? pendingLobby;
     private static uint generation;
     private static object? campaign;
+    private static int slot;
     private static int nextCycle;
     private static string[]? carried;
 
@@ -60,9 +62,15 @@ public sealed class CarriedShelterItem() : MeadowPatch(40)
 
     private static void BeforeSleep(object game, bool survived, bool newMalnourished)
     {
+        // A restart reloads the last successful sleep, including the original loose copy on a host.
+        if (!survived || newMalnourished)
+        {
+            Resolved.Clear();
+            return;
+        }
         Clear();
         var lobby = Get(online, "lobby");
-        if (!survived || newMalnourished || Get(lobby, "isOwner") is not true ||
+        if (Get(lobby, "isOwner") is not true ||
             !story.IsInstanceOfType(Get(lobby, "gameMode"))) return;
         foreach (var pair in Items(Get(lobby, "playerAvatars")))
         {
@@ -81,7 +89,7 @@ public sealed class CarriedShelterItem() : MeadowPatch(40)
 
     private static void GuestState(object abstractCreature)
     {
-        if (Guests.Count == 0) return;
+        if (Guests.Count == Resolved.Count) return;
         var lobby = Get(online, "lobby");
         if (!ReferenceEquals(lobby, pendingLobby) || Get(lobby, "isOwner") is not true ||
             !Equals(generation, Get(Get(lobby, "gameMode"), "campaignGeneration"))) return;
@@ -90,10 +98,10 @@ public sealed class CarriedShelterItem() : MeadowPatch(40)
             Get(player, "room") is not { } room || Get(room, "abstractRoom") is not { } shelter ||
             Get(shelter, "shelter") is not true) return;
         var save = Get(Get(Get(room, "game"), "session"), "saveState");
-        if (!Equals(nextCycle, Get(save, "cycleNumber")) || !Equals(campaign, Get(save, "saveStateNumber"))) return;
+        if (!SameSave(save)) return;
         var avatar = Call(extensions, "GetOnlineObject", abstractCreature);
         if (Get(avatar, "isAvatar") is not true || Get(avatar, "owner") is not { } guest ||
-            !Guests.TryGetValue(guest, out var prior) || prior.Shelter != Text(shelter, "name") ||
+            Resolved.Contains(guest) || !Guests.TryGetValue(guest, out var prior) || prior.Shelter != Text(shelter, "name") ||
             !Equals(prior.Type, Get(original, "type")) ||
             !Equals(prior.OnlineId, Get(Call(extensions, "GetOnlineObject", original), "id"))) return;
 
@@ -105,7 +113,7 @@ public sealed class CarriedShelterItem() : MeadowPatch(40)
                 Get(item, "realizedObject") is not { } loose || !ReferenceEquals(Get(loose, "room"), room) ||
                 Get(Get(loose, "grabbedBy"), "Count") is not 0 ||
                 Get(Call(extensions, "GetOnlineObject", item), "isMine") is not true) continue;
-            Guests.Remove(guest);
+            Resolved.Add(guest);
             Call(loose, "Destroy");
             return;
         }
@@ -116,7 +124,8 @@ public sealed class CarriedShelterItem() : MeadowPatch(40)
         var lobby = Get(online, "lobby");
         var mode = Get(lobby, "gameMode");
         if (!survived || newMalnourished || !story.IsInstanceOfType(mode) ||
-            Get(mode, "campaignGeneration") is not uint run || Get(self, "cycleNumber") is not int cycle) return;
+            Get(mode, "campaignGeneration") is not uint run || Get(self, "cycleNumber") is not int cycle ||
+            SaveSlot(self) is not int saveSlot) return;
         if (Get(lobby, "isOwner") is false && Get(mode, "saveToDisk") is false &&
             Get(self, "swallowedItems") is string[] items)
             carried = (string[])items.Clone();
@@ -124,23 +133,36 @@ public sealed class CarriedShelterItem() : MeadowPatch(40)
         pendingLobby = lobby;
         generation = run;
         campaign = Get(self, "saveStateNumber");
+        slot = saveSlot;
         nextCycle = cycle;
     }
 
+    private static object? SaveSlot(object? save) =>
+        Get(Get(Get(Get(save, "progression"), "rainWorld"), "options"), "saveSlot");
+
+    private static bool SameSave(object? save) => Equals(slot, SaveSlot(save)) &&
+        Equals(campaign, Get(save, "saveStateNumber")) && Equals(nextCycle, Get(save, "cycleNumber"));
+
     private static void AfterLoad(object host)
     {
-        // With Sync Save off, Meadow starts the next cycle from a blank client save.
-        if (carried != null && ReferenceEquals(Get(online, "lobby"), pendingLobby) &&
-            Equals(generation, Get(Get(pendingLobby, "gameMode"), "campaignGeneration")) &&
-            Equals(campaign, Get(host, "saveStateNumber")) && Equals(nextCycle, Get(host, "cycleNumber")) &&
-            Get(host, "swallowedItems") == null)
-            Set(host, "swallowedItems", carried);
-        Clear();
+        if (carried == null || Get(host, "malnourished") is true) return;
+        var lobby = Get(online, "lobby");
+        var mode = Get(lobby, "gameMode");
+        if (!ReferenceEquals(lobby, pendingLobby) || Get(lobby, "isOwner") is not false ||
+            !Equals(generation, Get(mode, "campaignGeneration")) || Get(mode, "saveToDisk") is not false ||
+            !SameSave(host))
+        {
+            Clear();
+            return;
+        }
+        // With Sync Save off, Meadow starts both a new cycle and each retry from a blank client save.
+        if (Get(host, "swallowedItems") == null) Set(host, "swallowedItems", carried.Clone());
     }
 
     private static void Clear()
     {
         Guests.Clear();
+        Resolved.Clear();
         pendingLobby = null;
         campaign = null;
         carried = null;
