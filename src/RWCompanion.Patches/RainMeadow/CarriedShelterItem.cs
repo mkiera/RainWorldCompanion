@@ -8,6 +8,8 @@ public sealed class CarriedShelterItem() : MeadowPatch(40)
 {
     private static Type online = null!;
     private static Type story = null!;
+    private static Type extensions = null!;
+    private static readonly Dictionary<object, (object OnlineId, string SavedId, string Shelter, object Type)> Guests = new();
     private static object? pendingLobby;
     private static uint generation;
     private static object? campaign;
@@ -18,13 +20,19 @@ public sealed class CarriedShelterItem() : MeadowPatch(40)
     {
         online = target.GetType("RainMeadow.OnlineManager", true)!;
         story = target.GetType("RainMeadow.StoryGameMode", true)!;
+        extensions = target.GetType("RainMeadow.Extensions", true)!;
         var meadow = target.GetType("RainMeadow.RainMeadow", true)!;
         var state = target.GetType("RainMeadow.AbstractPhysicalObjectState", true)!;
         var snapshot = AccessTools.Constructor(state, [target.GetType("RainMeadow.OnlinePhysicalObject", true)!,
             target.GetType("RainMeadow.OnlineResource", true)!, typeof(uint)]);
         harmony.Patch(snapshot, postfix: new HarmonyMethod(typeof(CarriedShelterItem), nameof(CarriedPosition)));
         harmony.Patch(AccessTools.DeclaredMethod(meadow, "SaveState_SessionEnded"),
+            prefix: new HarmonyMethod(typeof(CarriedShelterItem), nameof(BeforeSleep)),
             postfix: new HarmonyMethod(typeof(CarriedShelterItem), nameof(AfterSleep)));
+        harmony.Patch(AccessTools.DeclaredMethod(target.GetType("RainMeadow.PlayerStateState", true)!, "ReadTo"),
+            postfix: new HarmonyMethod(typeof(CarriedShelterItem), nameof(GuestState)));
+        harmony.Patch(AccessTools.DeclaredMethod(online, "LeaveLobby"),
+            prefix: new HarmonyMethod(typeof(CarriedShelterItem), nameof(Clear)));
         harmony.Patch(AccessTools.DeclaredMethod(meadow, "ApplyClientSaveState"),
             postfix: new HarmonyMethod(typeof(CarriedShelterItem), nameof(AfterLoad)));
     }
@@ -50,20 +58,73 @@ public sealed class CarriedShelterItem() : MeadowPatch(40)
         }
     }
 
-    private static void AfterSleep(object self, bool survived, bool newMalnourished)
+    private static void BeforeSleep(object game, bool survived, bool newMalnourished)
     {
         Clear();
         var lobby = Get(online, "lobby");
+        if (!survived || newMalnourished || Get(lobby, "isOwner") is not true ||
+            !story.IsInstanceOfType(Get(lobby, "gameMode"))) return;
+        foreach (var pair in Items(Get(lobby, "playerAvatars")))
+        {
+            if (Get(pair, "Key") is not { } guest || Get(guest, "isMe") is not false ||
+                Get(pair, "Value") is not { } id || Call(id, "FindEntity", true) is not { } avatar ||
+                !ReferenceEquals(Get(avatar, "owner"), guest)) continue;
+            var player = Get(Get(avatar, "apo"), "realizedCreature");
+            if (Get(player, "objectInStomach") is not { } item || Get(item, "InDen") is not true ||
+                !ReferenceEquals(Get(item, "world"), Get(game, "world")) ||
+                Get(item, "Room") is not { } room || Get(room, "shelter") is not true ||
+                !Items(Get(room, "entities")).Contains(item) || Get(item, "type") is not { } type ||
+                Get(Call(extensions, "GetOnlineObject", item), "id") is not { } networkId) continue;
+            Guests[guest] = (networkId, Text(item, "ID"), Text(room, "name"), type);
+        }
+    }
+
+    private static void GuestState(object abstractCreature)
+    {
+        if (Guests.Count == 0) return;
+        var lobby = Get(online, "lobby");
+        if (!ReferenceEquals(lobby, pendingLobby) || Get(lobby, "isOwner") is not true ||
+            !Equals(generation, Get(Get(lobby, "gameMode"), "campaignGeneration"))) return;
+        var player = Get(abstractCreature, "realizedCreature");
+        if (Get(player, "objectInStomach") is not { } original ||
+            Get(player, "room") is not { } room || Get(room, "abstractRoom") is not { } shelter ||
+            Get(shelter, "shelter") is not true) return;
+        var save = Get(Get(Get(room, "game"), "session"), "saveState");
+        if (!Equals(nextCycle, Get(save, "cycleNumber")) || !Equals(campaign, Get(save, "saveStateNumber"))) return;
+        var avatar = Call(extensions, "GetOnlineObject", abstractCreature);
+        if (Get(avatar, "isAvatar") is not true || Get(avatar, "owner") is not { } guest ||
+            !Guests.TryGetValue(guest, out var prior) || prior.Shelter != Text(shelter, "name") ||
+            !Equals(prior.Type, Get(original, "type")) ||
+            !Equals(prior.OnlineId, Get(Call(extensions, "GetOnlineObject", original), "id"))) return;
+
+        // The host's saved ID identifies the loose copy. Meadow can assign the same seed to a different item.
+        foreach (var item in Items(Get(shelter, "entities")))
+        {
+            if (ReferenceEquals(item, original) || !Equals(prior.Type, Get(item, "type")) ||
+                Text(item, "ID") != prior.SavedId || Get(item, "InDen") is not false ||
+                Get(item, "realizedObject") is not { } loose || !ReferenceEquals(Get(loose, "room"), room) ||
+                Get(Get(loose, "grabbedBy"), "Count") is not 0 ||
+                Get(Call(extensions, "GetOnlineObject", item), "isMine") is not true) continue;
+            Guests.Remove(guest);
+            Call(loose, "Destroy");
+            return;
+        }
+    }
+
+    private static void AfterSleep(object self, bool survived, bool newMalnourished)
+    {
+        var lobby = Get(online, "lobby");
         var mode = Get(lobby, "gameMode");
-        if (!survived || newMalnourished || !story.IsInstanceOfType(mode) || Get(lobby, "isOwner") is not false ||
-            Get(mode, "saveToDisk") is not false || Get(mode, "campaignGeneration") is not uint run ||
-            Get(self, "cycleNumber") is not int cycle ||
-            Get(self, "swallowedItems") is not string[] items) return;
+        if (!survived || newMalnourished || !story.IsInstanceOfType(mode) ||
+            Get(mode, "campaignGeneration") is not uint run || Get(self, "cycleNumber") is not int cycle) return;
+        if (Get(lobby, "isOwner") is false && Get(mode, "saveToDisk") is false &&
+            Get(self, "swallowedItems") is string[] items)
+            carried = (string[])items.Clone();
+        if (carried == null && Guests.Count == 0) return;
         pendingLobby = lobby;
         generation = run;
         campaign = Get(self, "saveStateNumber");
         nextCycle = cycle;
-        carried = (string[])items.Clone();
     }
 
     private static void AfterLoad(object host)
@@ -79,6 +140,7 @@ public sealed class CarriedShelterItem() : MeadowPatch(40)
 
     private static void Clear()
     {
+        Guests.Clear();
         pendingLobby = null;
         campaign = null;
         carried = null;
