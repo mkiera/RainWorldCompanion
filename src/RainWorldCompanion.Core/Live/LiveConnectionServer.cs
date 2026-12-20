@@ -265,6 +265,7 @@ public sealed class LiveConnectionServer : IDisposable
         try
         {
             LiveSaveSyncResult handled = await Task.Run(() => handler(request.Slot, budget.Token), budget.Token).WaitAsync(budget.Token);
+            budget.Token.ThrowIfCancellationRequested();
             result.Wrote = handled.Wrote;
             result.Message = handled.Message;
         }

@@ -13,6 +13,8 @@ worded as things ended up. The pre-release sections stay for their tags.
 
 ## Unreleased
 
+- Autosync now reports a timeout even when a late reply arrives just as Companion stops waiting.
+
 ## 1.5.2 - 2026-12-20
 
 - Companion can now recover campaigns that Rain World shows as empty after an interrupted save.
