@@ -25,7 +25,8 @@ public sealed partial class ModPatchItemViewModel : ObservableObject
     {
         _owner = owner;
         Id = definition.Id;
-        Name = definition.Name;
+        Beta = definition.Beta;
+        Name = Beta ? $"Beta: {definition.Name}" : definition.Name;
         Description = definition.Description;
         RevisionText = $"Revision {definition.Revision}";
         StateText = stateText;
@@ -35,6 +36,8 @@ public sealed partial class ModPatchItemViewModel : ObservableObject
         CanToggle = canToggle;
         IsActive = isActive;
     }
+
+    private bool Beta { get; }
 
     public string Id { get; }
 
@@ -61,7 +64,7 @@ public sealed partial class ModPatchItemViewModel : ObservableObject
     public string ToggleAccessibleName => $"{ToggleText} {Name}";
 
     [RelayCommand]
-    private void Toggle() => _owner.SetDisabled(Id, !TurnedOff);
+    private void Toggle() => _owner.SetDisabled(Id, !TurnedOff, Beta);
 }
 
 public sealed partial class ModPatchGroupViewModel : ObservableObject
@@ -177,14 +180,16 @@ public sealed partial class ModPatchesViewModel : ObservableObject
         ModPatchReport? report = _report();
 
         string[] disabled;
+        string[] optIns = [];
         try
         {
-            disabled = PatchPreferences.Read() ?? Array.Empty<string>();
+            disabled = PatchPreferences.Read();
+            optIns = PatchPackInstallation.BetaOptIns();
         }
         catch (Exception ex)
         {
-            disabled = Array.Empty<string>();
-            ActionError = "Could not read which patches are turned off. " + ex.GetBaseException().Message;
+            disabled = [All];
+            ActionError = "Could not read patch settings. " + ex.GetBaseException().Message;
         }
 
         bool allOffNow = disabled.Contains(All, StringComparer.Ordinal);
@@ -202,7 +207,7 @@ public sealed partial class ModPatchesViewModel : ObservableObject
                 .OrderBy(d => d.Number)
                 .ThenBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase)
                 .Select(d => BuildItem(d, statuses?.GetValueOrDefault(d.Id), row.IsOn,
-                    files.Pending > 0 && files.Problem.Length == 0, disabled, allOffNow))
+                    files.Pending > 0 && files.Problem.Length == 0, disabled, optIns, allOffNow))
                 .ToList();
 
             var group = new ModPatchGroupViewModel(this, modId, row.Name, items, live);
@@ -236,9 +241,10 @@ public sealed partial class ModPatchesViewModel : ObservableObject
         bool enabled,
         bool pending,
         string[] disabled,
+        string[] optIns,
         bool allOffNow)
     {
-        bool turnedOff = disabled.Contains(definition.Id, StringComparer.Ordinal);
+        bool turnedOff = PatchPackInstallation.TurnedOff(definition, disabled, optIns);
         bool active = status?.State == "active";
         string text;
         string kind;
@@ -256,7 +262,8 @@ public sealed partial class ModPatchesViewModel : ObservableObject
             {
                 text = "Turned off";
                 kind = "off";
-                reason = allOffNow ? "All patches are turned off." : "You turned this patch off.";
+                reason = allOffNow ? "All patches are turned off." :
+                    definition.Beta ? "Beta patches are off by default. Turn this one on to test it." : "You turned this patch off.";
             }
         }
         else if (status is null)
@@ -319,12 +326,12 @@ public sealed partial class ModPatchesViewModel : ObservableObject
         }
     }
 
-    internal void SetDisabled(string id, bool disabled)
+    internal void SetDisabled(string id, bool disabled, bool beta = false)
     {
         ActionError = "";
         try
         {
-            PatchPreferences.SetDisabled(id, disabled);
+            PatchPreferences.SetDisabled(id, disabled, beta);
         }
         catch (Exception ex)
         {

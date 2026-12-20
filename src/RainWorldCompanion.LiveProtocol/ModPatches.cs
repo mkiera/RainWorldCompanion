@@ -18,6 +18,7 @@ public sealed class PatchDefinition
     public string[] ModuleIds { get; set; } = Array.Empty<string>();
     public int Revision { get; set; }
     public int Number { get; set; }
+    public bool Beta { get; set; }
     public string Scope { get; set; } = "local";
 
     public static bool ValidId(string? id) => id is { Length: > 0 and <= 80 }
@@ -25,7 +26,7 @@ public sealed class PatchDefinition
 
     public bool Matches(PatchDefinition? other) => other != null
         && Id == other.Id && Revision == other.Revision && Number == other.Number
-        && Name == other.Name && Description == other.Description && Scope == other.Scope
+        && Name == other.Name && Description == other.Description && Scope == other.Scope && Beta == other.Beta
         && ModId == other.ModId && AssemblyName == other.AssemblyName
         && ModuleIds != null && other.ModuleIds != null && ModuleIds.SequenceEqual(other.ModuleIds);
 

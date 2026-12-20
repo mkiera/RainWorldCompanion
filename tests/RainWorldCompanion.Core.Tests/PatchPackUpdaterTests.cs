@@ -30,7 +30,7 @@ public sealed class PatchPackUpdaterTests : IDisposable
             : PatchPackStore.CreatePackage([1, 2], revision, api, _signer, mod, [PatchPackStoreTests.Definition(mod, revision)]);
         var entry = new PatchCatalogEntry
         {
-            ModId = mod, Revision = revision, MinimumLoaderApi = api, Sha256 = PatchCatalogEntry.Hash(bytes)
+            ModId = mod, Revision = revision, MinimumLoaderApi = withdraw ? 3 : api, Sha256 = PatchCatalogEntry.Hash(bytes)
         };
         _feed.Assets[entry.FileName] = bytes;
         return entry;
@@ -41,6 +41,40 @@ public sealed class PatchPackUpdaterTests : IDisposable
 
     private IReadOnlyDictionary<string, PatchPackMetadata?> Offline() =>
         KnownPatchList.ReadPacks(_temp.Path, _signer.ExportParameters(false), Store);
+
+    [Fact]
+    public void Beta_requires_a_signed_flag_a_capable_hook_and_an_individual_opt_in()
+    {
+        var stable = PatchPackStoreTests.Definition("demo");
+        var beta = PatchPackStoreTests.Definition("demo");
+        beta.Beta = true;
+        Assert.False(stable.Matches(beta));
+        Assert.Throws<InvalidDataException>(() =>
+            PatchPackStore.CreatePackage([1], 1, 3, _signer, "demo", [beta]));
+        var bytes = PatchPackStore.CreatePackage([1], 1, 4, _signer, "demo", [beta]);
+        var key = _signer.ExportParameters(false);
+        Assert.Throws<InvalidDataException>(() => PatchPackStore.Verify(bytes, key, 3));
+        var signed = Assert.Single(PatchPackStore.Verify(bytes, key, 4).Definitions);
+        Assert.True(signed.Beta);
+        bool Off(PatchDefinition patch) => PatchPackInstallation.TurnedOff(patch,
+            PatchPackInstallation.ReadIds(_temp.Path, false), PatchPackInstallation.ReadIds(_temp.Path, true));
+        Assert.False(Off(stable));
+        Assert.True(Off(signed));
+        PatchPreferences.Save(_temp.Path, signed.Id, false, true);
+        Assert.False(Off(signed));
+        var other = PatchPackStoreTests.Definition("other");
+        other.Beta = true;
+        Assert.True(Off(other));
+        PatchPreferences.Save(_temp.Path, "*", true, false);
+        PatchPreferences.Save(_temp.Path, "*", false, false);
+        Assert.False(Off(signed));
+        Assert.True(Off(other));
+        PatchPreferences.Save(_temp.Path, signed.Id, true, true);
+        Assert.True(Off(signed));
+        Assert.True(Off(stable));
+        File.WriteAllText(_temp.Resolve("beta.txt"), "*");
+        Assert.Throws<InvalidDataException>(() => Off(other));
+    }
 
     [Fact]
     public async Task Offline_descriptions_follow_the_verified_selection_without_starting_or_consuming_a_trial()

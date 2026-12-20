@@ -7,6 +7,7 @@ internal sealed class ModPatchRuntime(Action<string> warn) : IDisposable
 {
     private readonly Dictionary<string, Pack> _packs = new(StringComparer.Ordinal);
     private readonly HashSet<string> _disabled = new(StringComparer.OrdinalIgnoreCase);
+    private string[] _betaOptIns = Array.Empty<string>();
     private string[]? _enabled;
     private int _assembliesChanged;
 
@@ -22,6 +23,7 @@ internal sealed class ModPatchRuntime(Action<string> warn) : IDisposable
             if (_enabled == null)
             {
                 _disabled.UnionWith(PatchPackInstallation.DisabledIds());
+                _betaOptIns = PatchPackInstallation.BetaOptIns();
                 if (_disabled.Contains("*"))
                 {
                     Report = new ModPatchReport { Problem = "Mod patches are disabled." };
@@ -45,7 +47,7 @@ internal sealed class ModPatchRuntime(Action<string> warn) : IDisposable
             // Reserve report slots and IDs for patches already in use before adding newly enabled mods.
             foreach (var pack in active.Select(id => _packs[id]).OrderByDescending(p => p.Running))
             {
-                pack.Observe(assemblies, _disabled, statuses);
+                pack.Observe(assemblies, _disabled, _betaOptIns, statuses);
                 revision = Math.Max(revision, pack.Revision);
                 if (pack.Problem.Length > 0) problems.Add(pack.Problem);
             }
@@ -84,7 +86,7 @@ internal sealed class ModPatchRuntime(Action<string> warn) : IDisposable
         public int Revision { get; private set; }
         public string Problem { get; private set; } = "";
 
-        public void Observe(ILookup<string, Assembly> assemblies, HashSet<string> disabled, List<ModPatchStatus> statuses)
+        public void Observe(ILookup<string, Assembly> assemblies, HashSet<string> disabled, string[] optIns, List<ModPatchStatus> statuses)
         {
             PatchPackStore? trial = null;
             try
@@ -112,7 +114,7 @@ internal sealed class ModPatchRuntime(Action<string> warn) : IDisposable
                 if (Problem.Length == 0)
                 {
                     foreach (var entry in _entries)
-                        entry.Update(disabled.Contains(entry.Definition.Id), assemblies[entry.Definition.AssemblyName], log);
+                        entry.Update(PatchPackInstallation.TurnedOff(entry.Definition, disabled, optIns), assemblies[entry.Definition.AssemblyName], log);
                     Running = true;
                 }
                 if (trial != null)
@@ -192,6 +194,10 @@ internal sealed class ModPatchRuntime(Action<string> warn) : IDisposable
                         Set("active", "");
                         return;
                     }
+                }
+                catch (NotSupportedException error) when (definition.Beta && error.Message.Length <= 240)
+                {
+                    Set("skipped", error.Message);
                 }
                 catch (Exception error)
                 {

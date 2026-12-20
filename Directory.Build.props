@@ -4,7 +4,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
-    <CompanionModVersion Condition="'$(CompanionModVersion)' == ''">1.2.1</CompanionModVersion>
+    <CompanionModVersion Condition="'$(CompanionModVersion)' == ''">1.3.0</CompanionModVersion>
   </PropertyGroup>
 
   <PropertyGroup>

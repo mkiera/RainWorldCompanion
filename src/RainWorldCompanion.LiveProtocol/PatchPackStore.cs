@@ -71,14 +71,14 @@ public sealed class PatchPackStore
     public static byte[] CreateWithdrawal(int revision, RSA signingKey, string modId) =>
         Sign(Array.Empty<byte>(), revision, MinimumFormatApi, signingKey, modId, Array.Empty<PatchDefinition>());
 
-    private static void ValidateDefinitions(PatchDefinition[] definitions, string modId, bool withdrawn)
+    private static void ValidateDefinitions(PatchDefinition[] definitions, string modId, bool withdrawn, int minimumLoaderApi)
     {
         if (definitions is not { Length: <= ModPatchReport.MaximumPatches } || (definitions.Length == 0) != withdrawn)
             throw new InvalidDataException("Invalid patch definition count.");
         var ids = new HashSet<string>(StringComparer.Ordinal);
         var numbers = new HashSet<int>();
         foreach (var definition in definitions)
-            if (definition?.IsValid() != true || !string.Equals(definition.ModId, modId, StringComparison.OrdinalIgnoreCase)
+            if (definition?.IsValid() != true || (definition.Beta && minimumLoaderApi < 4) || !string.Equals(definition.ModId, modId, StringComparison.OrdinalIgnoreCase)
                 || !ids.Add(definition.Id) || definition.Number > 0 && !numbers.Add(definition.Number))
                 throw new InvalidDataException("Invalid, duplicate or mismatched patch definition.");
     }
@@ -89,7 +89,7 @@ public sealed class PatchPackStore
         if (revision < 1) throw new ArgumentOutOfRangeException(nameof(revision));
         if (minimumLoaderApi < MinimumFormatApi) throw new ArgumentOutOfRangeException(nameof(minimumLoaderApi));
         if (signingKey.KeySize < 2048) throw new ArgumentException("Patch signing requires at least 2048 bits.", nameof(signingKey));
-        ValidateDefinitions(definitions, modId, assemblyBytes.Length == 0);
+        ValidateDefinitions(definitions, modId, assemblyBytes.Length == 0, minimumLoaderApi);
         var metadata = Encode(definitions);
         if (metadata.Length > MaximumDefinitionBytes) throw new InvalidDataException("Patch definitions are too large.");
         var envelope = new Package
@@ -125,7 +125,7 @@ public sealed class PatchPackStore
         catch (FormatException error) { throw new InvalidDataException("Invalid patch definition encoding.", error); }
         if (metadata.Length > MaximumDefinitionBytes) throw new InvalidDataException("Patch definitions are too large.");
         var definitions = Decode<PatchDefinition[]>(metadata);
-        ValidateDefinitions(definitions, envelope.ModId, assembly.Length == 0);
+        ValidateDefinitions(definitions, envelope.ModId, assembly.Length == 0, envelope.MinimumLoaderApi);
         return new VerifiedPatchPack(envelope.ModId, envelope.Revision, envelope.MinimumLoaderApi, assembly, definitions);
     }
 

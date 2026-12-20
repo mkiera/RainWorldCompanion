@@ -13,7 +13,7 @@ worded as things ended up. The pre-release sections stay for their tags.
 
 ## Unreleased
 
-- Companion downloads fixes for each enabled mod from RainWorldPatches separately from app and Game Hook updates, leaving your mod files untouched. In Mods, click a mod to see its patches and turn individual fixes on or off.
+- Companion downloads fixes for each enabled mod from RainWorldPatches separately from app and Game Hook updates, leaving your mod files untouched. In Mods, click a mod to choose its patches. Stable patches start on and beta patches start off.
 - Rain Meadow guests with the patch keep their carried item after sleeping or restarting the next cycle. If only the host has the patch, the game removes the extra shelter copy once it confirms the guest kept the original.
 - Rain Meadow 1.17.2 patches help guests rejoin after leaving a gate, keep Story ending progress and prevent duplicate spear hits and popcorn plants. They also stop the game getting stuck if you disconnect in the Story or Menagerie lobby menu.
 - In Rain Meadow, each player can take one Rarefaction Cell even after another player shuts down the core. The patches also keep cells in the shelter overnight and stop carried items from appearing twice when players enter a room.
