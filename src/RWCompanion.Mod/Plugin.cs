@@ -23,7 +23,7 @@ public sealed class Plugin : BaseUnityPlugin
     private LiveCommandResult? _commandResult;
     private string? _lastCommandId;
     private BepInEx.Configuration.ConfigEntry<bool>? _allowHostControl;
-    private string[] _enabledMods = Array.Empty<string>();
+    private volatile string[] _enabledMods = Array.Empty<string>();
     private MeadowHostControl? _hostControl;
     private ActiveModInventory? _activeModInventory;
     private readonly FramePerformanceSampler _performance = new();
@@ -38,11 +38,13 @@ public sealed class Plugin : BaseUnityPlugin
         _activeModInventory = new ActiveModInventory();
         _transport.Start();
         _logBridge.Start();
+        LocalSaveHook.Install(() => _enabledMods.Contains("rwcompanion", StringComparer.OrdinalIgnoreCase), message => Logger.LogWarning(message));
         SaveSyncHook.Install(_transport, () => _enabledMods.Contains("rwcompanion", StringComparer.OrdinalIgnoreCase), message => Logger.LogInfo(message));
     }
     public void OnDisable()
     {
         SaveSyncHook.Uninstall();
+        LocalSaveHook.Uninstall();
         _performance.Reset();
         _teleport?.Cancel();
         _teleport = null;

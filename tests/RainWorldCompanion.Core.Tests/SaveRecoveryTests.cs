@@ -1,5 +1,6 @@
 using System.Text;
 using System.Xml.Linq;
+using RWCompanion.Mod;
 using RainWorldCompanion.Core.Backups;
 using RainWorldCompanion.Core.Editing;
 using RainWorldCompanion.Core.Library;
@@ -23,6 +24,85 @@ public class SaveRecoveryTests
         values[1].SetAttributeValue(I + "nil", true);
         values[1].RemoveNodes();
         return Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(root.ToString(SaveOptions.DisableFormatting) + "\0\0")).ToArray();
+    }
+
+    [Theory]
+    [InlineData("sav", true)]
+    [InlineData("sav2", true)]
+    [InlineData("sav3", true)]
+    [InlineData("online_sav", false)]
+    [InlineData("online_sav2", false)]
+    [InlineData("online_sav3", false)]
+    [InlineData("sav_backup", false)]
+    [InlineData("options", false)]
+    public void Game_hook_only_handles_local_story_slots(string name, bool local)
+    {
+        Assert.Equal(local, LocalSaveProtection.IsLocal(name));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Game_hook_makes_both_values_readable_in_either_order(bool reverse)
+    {
+        var guard = new LocalSaveProtection(SaveChecksum.Compute);
+        var file = new object();
+        var bytes = Referenced();
+        if (reverse)
+        {
+            var root = XElement.Parse(FixtureFiles.DecodeText(bytes).TrimEnd('\0'));
+            var keys = root.Element("Keys")!.Elements().ToArray();
+            (keys[0].Value, keys[1].Value) = (keys[1].Value, keys[0].Value);
+            bytes = Encoding.UTF8.GetBytes(root.ToString(SaveOptions.DisableFormatting));
+        }
+
+        var original = bytes.ToArray();
+        byte[] read = guard.BeginRead(file, bytes);
+        guard.ReadSucceeded(file);
+        Assert.Equal(original, bytes);
+        Assert.Equal(read, guard.PrepareWrite(file, bytes));
+        Assert.Same(read, guard.PrepareWrite(file, read));
+        var expanded = XElement.Parse(FixtureFiles.DecodeText(read));
+        var entries = expanded.Element("Values")!.Elements().ToArray();
+        string expected = FixtureFiles.ReadEntries(FixtureFiles.Sav2)["save"];
+        Assert.Equal(expected, entries[0].Value);
+        Assert.Equal(expected, entries[1].Value);
+        Assert.Null(entries[1].Attribute(Z + "Ref"));
+        Assert.Null(entries[1].Attribute(I + "nil"));
+    }
+
+    [Fact]
+    public void Game_hook_passes_an_intentional_reset_through_unchanged()
+    {
+        var guard = new LocalSaveProtection(SaveChecksum.Compute);
+        var file = new object();
+        var blank = ContainerText.Load(FixtureFiles.Bytes(FixtureFiles.Sav2))
+            .WithValue("save", SaveChecksum.Wrap("")).ToBytes();
+        Assert.Same(blank, guard.BeginRead(file, blank));
+        guard.ReadSucceeded(file);
+        Assert.Same(blank, guard.PrepareWrite(file, blank));
+        var emptyReference = guard.BeginRead(file, Referenced(backup: SaveChecksum.Wrap("")));
+        var values = XElement.Parse(FixtureFiles.DecodeText(emptyReference)).Element("Values")!;
+        Assert.All(values.Elements().Take(2), value => Assert.Equal(SaveChecksum.Wrap(""), value.Value));
+    }
+
+    [Theory]
+    [InlineData("11", null)]
+    [InlineData("9", "00000000000000000000000000000000damaged")]
+    public void Game_hook_blocks_only_the_failed_file_until_a_successful_read(string id, string? backup)
+    {
+        var guard = new LocalSaveProtection(SaveChecksum.Compute);
+        var file = new object();
+        var bad = Referenced(id, backup);
+        var clean = FixtureFiles.Bytes(FixtureFiles.Sav2);
+        Assert.Throws<InvalidDataException>(() => guard.BeginRead(file, bad));
+        Assert.Throws<IOException>(() => guard.PrepareWrite(file, clean));
+        Assert.Throws<InvalidDataException>(() => guard.PrepareWrite(new object(), bad));
+        Assert.Same(clean, guard.PrepareWrite(new object(), clean));
+        guard.BeginRead(file, clean);
+        Assert.Throws<IOException>(() => guard.PrepareWrite(file, clean));
+        guard.ReadSucceeded(file);
+        Assert.Same(clean, guard.PrepareWrite(file, clean));
     }
 
     [Fact]

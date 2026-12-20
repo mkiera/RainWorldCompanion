@@ -4,40 +4,28 @@ using System.Xml.Linq;
 using RainWorldCompanion.Core.Backups;
 using RainWorldCompanion.Core.Editing;
 using RainWorldCompanion.Core.System;
+using static RainWorldCompanion.Core.Saves.SaveReferencePair;
 
 namespace RainWorldCompanion.Core.Saves;
 
 public static class SaveReference
 {
-    private static readonly XNamespace Serialization = "http://schemas.microsoft.com/2003/10/Serialization/";
-    private static readonly XNamespace Instance = "http://www.w3.org/2001/XMLSchema-instance";
-
     internal static XElement? Find(XElement root, XElement keys, XElement values)
     {
-        var names = keys.Elements().Select(k => k.Value).ToList();
-        int active = names.IndexOf("save");
+        var names = keys.Elements().Select(k => k.Value).ToArray();
+        int active = Array.IndexOf(names, "save");
         if (active < 0 || values.Elements().ElementAt(active).Attribute(Serialization + "Ref") is not { } reference)
         {
             return null;
         }
 
-        // A blank slot can be intentional. Only an explicit reference proves the backup is current.
-        var save = reference.Parent!;
-        int index = names.IndexOf("save__Backup");
-        var backup = index < 0 ? null : values.Elements().ElementAt(index);
-        if (backup is null || reference.Value.Length == 0 || save.Nodes().Any()
-            || save.Attribute(Serialization + "Id") is not null
-            || names.Distinct(StringComparer.Ordinal).Count() != names.Count
-            || backup.HasElements || backup.Attribute(Serialization + "Ref") is not null
-            || backup.Attribute(Instance + "nil") is not null
-            || (string?)backup.Attribute(Serialization + "Id") != reference.Value
-            || root.DescendantsAndSelf().Count(e => (string?)e.Attribute(Serialization + "Id") == reference.Value) != 1
-            || !SaveChecksum.TryUnwrap(backup.Value, out string payload, out bool valid) || !valid || payload.Length == 0)
+        string? source = Resolve(root, names, values.Elements().ToArray(), active);
+        if (source is null || !SaveChecksum.TryUnwrap(source, out string payload, out bool valid) || !valid || payload.Length == 0)
         {
             throw new SaveContainerException("The save points to missing or invalid data. Restore an earlier backup.");
         }
 
-        return save;
+        return reference.Parent;
     }
 
     public static SaveWritePlan PlanRepair(string path, string expectedSha256)
