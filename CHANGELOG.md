@@ -13,7 +13,7 @@ worded as things ended up. The pre-release sections stay for their tags.
 
 ## Unreleased
 
-- Companion downloads fixes for enabled mods separately and leaves your mod files untouched. Open Mods to review and turn individual fixes on or off, including 22 Rain Meadow fixes for online saves, disconnects, Arena settings and gameplay.
+- Companion downloads fixes for enabled mods separately and leaves your mod files untouched. In Mods, select a mod to see its fixes and turn them on or off, including 22 Rain Meadow fixes for online saves, disconnects, Arena settings and gameplay.
 
 ## 1.5.2 - 2026-12-20
 

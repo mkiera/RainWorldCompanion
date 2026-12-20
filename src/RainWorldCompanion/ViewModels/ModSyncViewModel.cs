@@ -294,6 +294,7 @@ public sealed partial class ModSyncViewModel : ObservableObject
                                 row.Id.Contains(search, StringComparison.OrdinalIgnoreCase);
         }
 
+        CloseHiddenPatches();
         OnPropertyChanged(nameof(HasMissing));
         OnPropertyChanged(nameof(MissingHeader));
         OnPropertyChanged(nameof(ModsHeader));

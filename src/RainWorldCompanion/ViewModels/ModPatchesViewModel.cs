@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using System.Linq;
 using System.Text;
 
@@ -47,7 +46,6 @@ public sealed partial class ModPatchItemViewModel : ObservableObject
 
     public string StateText { get; }
 
-    // ok, warn, skip, off or danger: picks the chip colors.
     public string StateKind { get; }
 
     public string ReasonText { get; }
@@ -95,13 +93,9 @@ public sealed partial class ModPatchGroupViewModel : ObservableObject
 
     public int ActiveCount { get; }
 
-    public int OtherCount => Patches.Count - ActiveCount;
-
-    public string Title => Live
-        ? $"{Name} ({ActiveCount} of {Patches.Count} active)"
-        : $"{Name} ({ModPatchesViewModel.Count(Patches.Count)})";
-
-    public override string ToString() => Title;
+    public string CountText => Live
+        ? $"{ActiveCount} of {ModPatchesViewModel.Count(Patches.Count)} active"
+        : ModPatchesViewModel.Count(Patches.Count);
 
     public string PackText { get; internal set; } = "";
 
@@ -135,7 +129,7 @@ public sealed partial class ModPatchesViewModel : ObservableObject
         Refresh();
     }
 
-    public ObservableCollection<ModPatchGroupViewModel> Groups { get; } = new();
+    private readonly List<ModPatchGroupViewModel> _groups = new();
 
     [ObservableProperty]
     private ModPatchGroupViewModel? selected;
@@ -158,8 +152,6 @@ public sealed partial class ModPatchesViewModel : ObservableObject
 
     public string AllToggleText => AllOff ? "Turn all patches on" : "Turn all patches off";
 
-    public bool HasAny => Groups.Count > 0;
-
     // Returns null for a mod that is not installed, which hides its patches unless one is active.
     public Func<string, string?>? ModName { get; set; }
 
@@ -168,15 +160,7 @@ public sealed partial class ModPatchesViewModel : ObservableObject
     internal static string Count(int count) => count == 1 ? "1 patch" : $"{count} patches";
 
     public ModPatchGroupViewModel? GroupFor(string modId) =>
-        Groups.FirstOrDefault(g => string.Equals(g.ModId, modId, StringComparison.OrdinalIgnoreCase));
-
-    public void Select(string modId)
-    {
-        if (GroupFor(modId) is { } group)
-        {
-            Selected = group;
-        }
-    }
+        _groups.FirstOrDefault(g => string.Equals(g.ModId, modId, StringComparison.OrdinalIgnoreCase));
 
     public void Refresh()
     {
@@ -218,7 +202,7 @@ public sealed partial class ModPatchesViewModel : ObservableObject
         }
 
         string? keep = Selected?.ModId;
-        var groups = new List<ModPatchGroupViewModel>();
+        _groups.Clear();
 
         foreach (var byMod in definitions.Values.GroupBy(d => d.ModId, StringComparer.OrdinalIgnoreCase))
         {
@@ -233,47 +217,36 @@ public sealed partial class ModPatchesViewModel : ObservableObject
             var items = byMod
                 .OrderBy(d => d.Number)
                 .ThenBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase)
-                .Select(d => BuildItem(d, statuses.GetValueOrDefault(d.Id), report, live, disabled, allOffNow))
+                .Select(d => BuildItem(d, statuses.GetValueOrDefault(d.Id), live, disabled, allOffNow))
                 .ToList();
 
             var group = new ModPatchGroupViewModel(this, byMod.Key, installedName ?? byMod.Key, items, live);
             ReadPack(group);
-            groups.Add(group);
+            _groups.Add(group);
         }
 
-        groups.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase));
-
-        Groups.Clear();
-        foreach (ModPatchGroupViewModel group in groups)
-        {
-            Groups.Add(group);
-        }
-
-        Selected = (keep is null ? null : GroupFor(keep)) ?? Groups.FirstOrDefault();
+        Selected = keep is null ? null : GroupFor(keep);
         AllOff = allOffNow;
         ProblemText = report?.Problem ?? "";
 
-        int total = groups.Sum(g => g.Patches.Count);
+        int total = _groups.Sum(g => g.Patches.Count);
         if (live)
         {
-            SummaryText = $"{groups.Sum(g => g.ActiveCount)} of {Count(total)} active";
-            NoteText = "The count comes from the running game. " + RestartText;
+            SummaryText = $"{_groups.Sum(g => g.ActiveCount)} of {Count(total)} active";
+            NoteText = RestartText;
         }
         else
         {
             SummaryText = $"{Count(total)} for your mods";
-            NoteText = "Only a running game reports which patches are active. Start Rain World with "
-                + "Companion Game Hook to see them. " + RestartText;
+            NoteText = "Start Rain World with Companion Game Hook to see which patches are active.";
         }
 
-        OnPropertyChanged(nameof(HasAny));
         Rebuilt?.Invoke(this, EventArgs.Empty);
     }
 
     private ModPatchItemViewModel BuildItem(
         PatchDefinition definition,
         ModPatchStatus? status,
-        ModPatchReport? report,
         bool live,
         string[] disabled,
         bool allOffNow)
@@ -302,10 +275,8 @@ public sealed partial class ModPatchesViewModel : ObservableObject
         else if (!live)
         {
             text = "Not checked";
-            kind = "skip";
-            reason = report?.Problem is { Length: > 0 } problem
-                ? problem
-                : "Its state shows once Rain World runs with Companion Game Hook connected.";
+            kind = "unknown";
+            reason = "";
         }
         else if (status is null)
         {

@@ -15,36 +15,46 @@ public partial class ModSyncDialog : Window
     {
         InitializeComponent();
         DataContext = viewModel;
-
-        MakeRoomForPatches();
-        viewModel.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName == nameof(ModSyncViewModel.HasPatches))
-            {
-                MakeRoomForPatches();
-            }
-        };
     }
 
-    private bool _madeRoomForPatches;
+    private double _extraWidth;
+    private double _leftShift;
 
-    // Widened once only, so a width the user picks afterwards stays.
-    private void MakeRoomForPatches()
+    private void OnPatchPaneVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
-        if (_madeRoomForPatches || ViewModel is not { HasPatches: true })
+        if (!IsVisible || WindowState != WindowState.Normal)
         {
             return;
         }
 
-        _madeRoomForPatches = true;
-        Width = Math.Min(Width + 392, SystemParameters.WorkArea.Width);
+        if (PatchPane.IsVisible)
+        {
+            Rect area = SystemParameters.WorkArea;
+            double paneWidth = PatchPane.Width + PatchPane.Margin.Left;
+            _extraWidth = Math.Clamp(area.Width - ActualWidth, 0, paneWidth);
+            _leftShift = _extraWidth / 2;
+            if (area.Contains(Left + ActualWidth / 2, Top + ActualHeight / 2))
+            {
+                _leftShift = Left - Math.Clamp(Left - _leftShift, area.Left, Math.Max(area.Left, area.Right - ActualWidth - _extraWidth));
+            }
+
+            Left -= _leftShift;
+            Width = ActualWidth + _extraWidth;
+        }
+        else
+        {
+            Width = Math.Max(MinWidth, ActualWidth - _extraWidth);
+            Left += _leftShift;
+            _extraWidth = _leftShift = 0;
+        }
     }
 
-    private void OnShowPatches(object sender, RoutedEventArgs e)
+    private void OnTogglePatches(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.DataContext is ModSyncRowViewModel row)
         {
-            ViewModel?.Patches?.Select(row.Id);
+            ViewModel?.TogglePatches(row);
+            PatchList.ScrollToTop();
         }
     }
 

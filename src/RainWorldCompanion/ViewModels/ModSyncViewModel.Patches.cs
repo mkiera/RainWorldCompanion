@@ -7,19 +7,22 @@ namespace RainWorldCompanion.ViewModels;
 public sealed partial class ModSyncRowViewModel
 {
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PatchAccessibleName))]
     [NotifyPropertyChangedFor(nameof(HasPatches))]
-    private string patchActiveText = "";
+    private string patchCountText = "";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasPatches))]
-    private string patchOtherText = "";
+    [NotifyPropertyChangedFor(nameof(PatchAccessibleName))]
+    private bool showingPatches;
 
     [ObservableProperty]
-    private string patchHint = "";
+    private bool canSelectPatches;
 
-    public bool HasPatches => PatchActiveText.Length > 0 || PatchOtherText.Length > 0;
+    public bool HasPatches => PatchCountText.Length > 0;
 
-    public string PatchAccessibleName => $"Show patches for {Name}";
+    public string PatchAccessibleName => !HasPatches
+        ? $"Hide patches and return to {Name}"
+        : $"{(ShowingPatches ? "Hide" : "Show")} patches for {Name}";
 }
 
 public sealed partial class ModSyncViewModel
@@ -53,43 +56,54 @@ public sealed partial class ModSyncViewModel
             }
 
             OnPropertyChanged();
-            ApplyPatchChips();
+            if (value is null)
+            {
+                UpdatePatchRows();
+            }
         }
     }
 
-    public bool HasPatches => _patches is { HasAny: true };
+    public bool ShowingPatches => _patches?.Selected is not null;
+
+    public void TogglePatches(ModSyncRowViewModel row)
+    {
+        if (_patches is null)
+        {
+            return;
+        }
+
+        _patches.Selected = row.ShowingPatches || !row.Installed ? null : _patches.GroupFor(row.Id);
+        UpdatePatchRows();
+    }
+
+    private void CloseHiddenPatches()
+    {
+        if (_patches?.Selected is { } selected &&
+            (!IsCurrentListSelected || !Mods.Any(row => row.MatchesSearch &&
+                string.Equals(row.Id, selected.ModId, StringComparison.OrdinalIgnoreCase))))
+        {
+            _patches.Selected = null;
+            UpdatePatchRows();
+        }
+    }
+
+    partial void OnSelectedTabIndexChanged(int value) => CloseHiddenPatches();
 
     private string? InstalledModName(string modId) =>
         Mods.FirstOrDefault(m => string.Equals(m.Id, modId, StringComparison.OrdinalIgnoreCase))?.Name;
 
-    private void OnPatchesRebuilt(object? sender, EventArgs e) => ApplyPatchChips();
+    private void OnPatchesRebuilt(object? sender, EventArgs e) => UpdatePatchRows();
 
-    private void ApplyPatchChips()
+    private void UpdatePatchRows()
     {
         foreach (ModSyncRowViewModel row in Mods.Concat(Missing))
         {
             ModPatchGroupViewModel? group = row.Installed ? _patches?.GroupFor(row.Id) : null;
-
-            if (group is null)
-            {
-                row.PatchActiveText = "";
-                row.PatchOtherText = "";
-                row.PatchHint = "";
-            }
-            else if (group.Live)
-            {
-                row.PatchActiveText = group.ActiveCount > 0 ? ModPatchesViewModel.Count(group.ActiveCount) : "";
-                row.PatchOtherText = group.OtherCount > 0 ? $"{group.OtherCount} not active" : "";
-                row.PatchHint = "Active in the running game. Press to see each patch.";
-            }
-            else
-            {
-                row.PatchActiveText = "";
-                row.PatchOtherText = ModPatchesViewModel.Count(group.Patches.Count);
-                row.PatchHint = "Start Rain World to see which are active. Press to see each patch.";
-            }
+            row.PatchCountText = group?.CountText ?? "";
+            row.ShowingPatches = group is not null && group == _patches?.Selected;
+            row.CanSelectPatches = group is not null || ShowingPatches;
         }
 
-        OnPropertyChanged(nameof(HasPatches));
+        OnPropertyChanged(nameof(ShowingPatches));
     }
 }
