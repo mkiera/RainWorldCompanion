@@ -9,7 +9,7 @@ internal static class LanTimeoutDefinition
         Id = "rainmeadow.lan-timeout",
         Number = 1,
         Name = "Rain Meadow LAN timeout",
-        Description = "Count at most one heartbeat toward a LAN timeout when a long frame delays incoming packets.",
+        Description = "Fixes a bug that could disconnect players from a LAN game during a long load or a brief freeze.",
         ModId = "henpemaz_rainmeadow",
         AssemblyName = "Rain Meadow",
         ModuleIds =
