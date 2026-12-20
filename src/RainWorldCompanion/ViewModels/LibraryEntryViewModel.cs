@@ -82,6 +82,11 @@ public sealed partial class LibraryEntryViewModel : ObservableObject
                 return "no save detail";
             }
 
+            if (metadata.RecoverySha256 is not null)
+            {
+                return "Recoverable save";
+            }
+
             if (metadata.ParseError is not null)
             {
                 return "could not be read";

@@ -3,6 +3,7 @@
 using System.Text;
 using System.Xml;
 using System.Xml.Linq;
+using RainWorldCompanion.Core.Backups;
 
 namespace RainWorldCompanion.Core.Saves;
 
@@ -37,6 +38,8 @@ public sealed class SaveContainer
         StructureProblem = structureProblem;
     }
 
+    internal string? RecoverySha256 { get; private init; }
+
     public string FilePath { get; }
 
     /// <summary>Hashtable key to raw value. Empty is a legitimate result: exp1 has no keys.</summary>
@@ -70,6 +73,11 @@ public sealed class SaveContainer
             throw new SaveContainerException($"Could not read '{path}': {ex.Message}", ex);
         }
 
+        return Parse(path, bytes, out _);
+    }
+
+    internal static SaveContainer Parse(string path, byte[] bytes, out XElement? reference)
+    {
         // The cut is made in the byte array: decoding the whole file to a string first, then slicing
         // the XML out of it, costs two more copies of a file that runs to megabytes.
         int tagIndex = LastIndexOf(bytes, ClosingTagBytes);
@@ -131,7 +139,18 @@ public sealed class SaveContainer
                 : $"Keys holds {keys.Count} entries and Values holds {values.Count}, so {Math.Abs(keys.Count - values.Count)} of them have no partner";
         }
 
-        return new SaveContainer(path, entries, padding, formatVersion, structureProblem);
+        reference = null;
+        string? recoveryHash = null;
+        if (structureProblem is null && valuesElement is not null && keysElement is not null
+            && (reference = SaveReference.Find(root, keysElement, valuesElement)) is not null)
+        {
+            recoveryHash = Hashing.ComputeSha256(bytes);
+        }
+
+        return new SaveContainer(path, entries, padding, formatVersion, structureProblem)
+        {
+            RecoverySha256 = recoveryHash,
+        };
     }
 
     public static bool TryRead(string path, out SaveContainer? container, out string? error)

@@ -26,6 +26,8 @@ public sealed class SlotMetadata
     /// raw unchecksummed payload, and the game loads them.</summary>
     public bool? ChecksumValid { get; init; }
 
+    public string? RecoverySha256 { get; init; }
+
     /// <summary>Never null. A manifest.json carrying an explicit null here would defeat a plain
     /// field initialiser, so the init accessor turns one into an empty list.</summary>
     public IReadOnlyList<CampaignSummary> Campaigns

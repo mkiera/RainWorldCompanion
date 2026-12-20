@@ -298,6 +298,11 @@ public sealed class SlotCopyService
             problems.Add($"{source.FileName} and {target.FileName} are the same file, so there is nothing to copy.");
         }
 
+        if (source.Metadata?.RecoverySha256 is not null)
+        {
+            problems.Add($"Repair {source.FileName} before copying it.");
+        }
+
         if (source.Metadata?.ParseError is { } sourceError)
         {
             warnings.Add($"{source.FileName} cannot be read by this app ({sourceError}). It will still be copied exactly as it is.");
@@ -394,8 +399,8 @@ public sealed class SlotCopyService
     {
         ArgumentException.ThrowIfNullOrEmpty(sourceSha256);
 
-        SlotSide source = ReadSide(from, includeCampaigns: false);
-        SlotSide target = ReadSide(to, includeCampaigns: false);
+        SlotSide source = ReadSide(from);
+        SlotSide target = ReadSide(to);
         var plan = new SlotCopyPlan(source, target, Array.Empty<string>(), Array.Empty<string>());
         var errors = new List<string>();
 
@@ -410,6 +415,10 @@ public sealed class SlotCopyService
         else if (!_backups.Scope.IsInScope(target.FileName) || CanonicalPath.LeadsThroughLink(SaveRoot, target.FullPath))
         {
             errors.Add($"{target.FileName} is not a file this app writes.");
+        }
+        else if (source.Metadata?.RecoverySha256 is not null || target.Metadata?.RecoverySha256 is not null)
+        {
+            errors.Add("Repair the recoverable save before syncing this slot.");
         }
         else if (targetSha256 is null && target.Exists)
         {
