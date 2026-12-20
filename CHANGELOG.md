@@ -15,6 +15,7 @@ worded as things ended up. The pre-release sections stay for their tags.
 
 - Companion can now recover campaigns that Rain World shows as empty after an interrupted save.
   Repair save backs up a live slot first and creates a new library copy for a backup or library save.
+- With Companion Game Hook enabled, Rain World can resume local campaigns after an interrupted save even when Companion is closed.
 
 ## 1.5.1 - 2026-12-19
 
