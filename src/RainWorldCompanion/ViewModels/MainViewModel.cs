@@ -139,6 +139,7 @@ public sealed partial class MainViewModel : ObservableObject, IBusyGuard
     private UpdateViewModel? updates;
 
     private ITelemetryReporter? _telemetry;
+    private ITelemetryReporter? EnabledReporter => _settings.TelemetryEnabled && TelemetryPing.Enabled ? _telemetry : null;
 
     public void AttachTelemetry(ITelemetryReporter telemetry) => _telemetry = telemetry;
 
@@ -631,7 +632,7 @@ public sealed partial class MainViewModel : ObservableObject, IBusyGuard
 
     private void ReportInstall()
     {
-        if (_telemetry is null || !_settings.TelemetryEnabled || !TelemetryPing.Enabled)
+        if (EnabledReporter is not { } reporter)
         {
             return;
         }
@@ -641,7 +642,7 @@ public sealed partial class MainViewModel : ObservableObject, IBusyGuard
             PersistSetting(s => s.InstallId = TelemetryPing.NewInstallId());
         }
 
-        _ = _telemetry.SendAsync(
+        _ = reporter.SendAsync(
             TelemetryPing.PingUrl(TelemetryPing.Endpoint, _settings.InstallId, _appVersion),
             _shutdown.Token);
     }

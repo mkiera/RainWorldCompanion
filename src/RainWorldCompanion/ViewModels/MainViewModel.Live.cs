@@ -179,8 +179,7 @@ public sealed partial class MainViewModel
             if (current != null) KnownPatches = KnownPatchList.Update(KnownPatches, snapshot!);
             PatchReport = current;
         }
-        if (current is { } report
-            && _telemetry is not null && _settings.TelemetryEnabled && TelemetryPing.Enabled)
+        if (current is { } report && EnabledReporter is { } reporter && report.Patches.Any(p => p.State == "active" && p.Definition.Number > 0))
         {
             if (!Guid.TryParseExact(_settings.PatchCountSeed, "N", out var seed) || seed == Guid.Empty)
             {
@@ -188,7 +187,7 @@ public sealed partial class MainViewModel
                 PersistSetting(s => s.PatchCountSeed = seed.ToString("N"));
             }
             foreach (var payload in _patchCounts.Observe(report, seed))
-                _ = _telemetry.SendPatchAsync(payload, _shutdown.Token);
+                _ = reporter.SendPatchAsync(payload, _shutdown.Token);
         }
         Live.AdoptLogStreaming(_logStreamingCoordinator?.Snapshot());
     }
