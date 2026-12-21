@@ -13,6 +13,9 @@ worded as things ended up. The pre-release sections stay for their tags.
 
 ## Unreleased
 
+- Alpha builds now download from Companion's own download host, and from the previous one when
+  that fails, so an outage at one of them no longer blocks installing a branch build.
+
 ## 1.5.2 - 2026-12-20
 
 - Companion can now recover campaigns that Rain World shows as empty after an interrupted save.

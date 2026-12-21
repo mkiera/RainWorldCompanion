@@ -129,9 +129,13 @@ public class AlphaBuildTests
         var builds = AlphaBuilds.FromRuns([Run(4242, "feature/crop-handles", 7)], Nothing);
 
         Assert.Equal(
-            "https://nightly.link/mkiera/RainWorldCompanion/actions/runs/4242/RainWorldCompanion-Setup.zip",
+            "https://rwc-downloads.kiera.pet/runs/4242/RainWorldCompanion-Setup.zip",
             builds[0].DownloadUrl);
         Assert.True(UpdateUrls.IsAllowedDownload(builds[0].DownloadUrl));
+        Assert.Equal(
+            "https://nightly.link/mkiera/RainWorldCompanion/actions/runs/4242/RainWorldCompanion-Setup.zip",
+            UpdateUrls.BranchBuildFallbackZip(builds[0].RunId));
+        Assert.True(UpdateUrls.IsAllowedDownload(UpdateUrls.BranchBuildFallbackZip(builds[0].RunId)));
         Assert.Equal("feature/crop-handles #7", builds[0].Label);
     }
 
@@ -191,6 +195,7 @@ public class UpdateUrlTests
     [InlineData("https://objects.githubusercontent.com/x")]
     [InlineData("https://release-assets.githubusercontent.com/x")]
     [InlineData("https://nightly.link/mkiera/RainWorldCompanion/actions/runs/1/x.zip")]
+    [InlineData("https://rwc-downloads.kiera.pet/runs/1/RainWorldCompanion-Setup.zip")]
     [InlineData("https://API.GITHUB.COM/repos/x")]
     public void An_address_on_the_allowlist_is_accepted(string url)
     {
