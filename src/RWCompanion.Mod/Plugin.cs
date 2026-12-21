@@ -32,6 +32,8 @@ public sealed class Plugin : BaseUnityPlugin
     private static Action? _beforeModInit;
     private readonly FramePerformanceSampler _performance = new();
     private Func<bool>? _readGamePaused;
+    private readonly TitleScreenLabel _titleLabel = new();
+    private bool _reportedTitleLabelFailure;
 
     public void OnEnable()
     {
@@ -74,6 +76,9 @@ public sealed class Plugin : BaseUnityPlugin
         _modPatches?.Observe(_enabledMods);
         return activeMods;
     }
+
+    private int LoadedPatches() => _modPatches?.Report?.Patches.Count(patch => patch.State == "active"
+        || patch.State == "skipped" && patch.Reason == ModPatchStatus.WaitingForPeers) ?? 0;
 
     public void OnDisable()
     {
@@ -134,6 +139,12 @@ public sealed class Plugin : BaseUnityPlugin
             if (_rainWorldType == null || _gameType == null) return;
             if (_world == null) _world = UnityEngine.Object.FindObjectOfType(_rainWorldType);
             var loop = GameAccess.Get(GameAccess.Get(_world, "processManager"), "currentMainLoop");
+            try { _titleLabel.Update(loop, ProtocolInfo.ModVersion, LoadedPatches()); }
+            catch (Exception exception)
+            {
+                if (!_reportedTitleLabelFailure) Logger.LogWarning("Title screen label failed: " + exception.GetBaseException().Message);
+                _reportedTitleLabelFailure = true;
+            }
             var game = loop != null && _gameType.IsInstanceOfType(loop) ? loop : null;
             if (!ReferenceEquals(game, _game))
             {
