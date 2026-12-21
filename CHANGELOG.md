@@ -20,6 +20,8 @@ worded as things ended up. The pre-release sections stay for their tags.
 - Rain Meadow 1.17.2 patches help guests rejoin after leaving a gate, keep Story ending progress and prevent duplicate spear hits and popcorn plants. They also stop the game getting stuck if you disconnect in the Story or Menagerie lobby menu.
 - In Rain Meadow, each player can take one Rarefaction Cell even after another player shuts down the core. The patches also keep cells in the shelter overnight and stop carried items from appearing twice when players enter a room.
 - Autosync now reports a timeout even when a late reply arrives just as Companion stops waiting.
+- Alpha builds now download from Companion's own download host, and from the previous one when
+  that fails, so an outage at one of them no longer blocks installing a branch build.
 
 ## 1.5.2 - 2026-12-20
 

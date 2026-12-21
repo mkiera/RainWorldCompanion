@@ -22,9 +22,15 @@ public static class UpdateUrls
 
     /// <summary>
     /// GitHub's own artifact download needs a token even on a public repository, which an app
-    /// with no account to sign in to does not have. nightly.link serves the same zip anonymously.
+    /// with no account to sign in to does not have. This host serves the same zip anonymously.
     /// </summary>
-    public const string BranchBuildDownload = $"https://nightly.link/{Owner}/{Repo}/actions/runs";
+    public const string BranchBuildDownload = "https://rwc-downloads.kiera.pet/runs";
+
+    /// <summary>Serves the same zip, and is tried when <see cref="BranchBuildDownload"/> fails.</summary>
+    public const string BranchBuildFallbackDownload = $"https://nightly.link/{Owner}/{Repo}/actions/runs";
+
+    /// <summary>GitHub's SHA-256 of the zip, in hex, which only <see cref="BranchBuildDownload"/> sends.</summary>
+    public const string BranchBuildDigestHeader = "X-Artifact-Sha256";
 
     public const string ReleasesPage = $"https://github.com/{Owner}/{Repo}/releases";
 
@@ -39,6 +45,12 @@ public static class UpdateUrls
 
     public static string BranchBuildZip(long runId) =>
         $"{BranchBuildDownload}/{runId}/{BranchBuildArtifact}.zip";
+
+    public static string BranchBuildFallbackZip(long runId) =>
+        $"{BranchBuildFallbackDownload}/{runId}/{BranchBuildArtifact}.zip";
+
+    public static bool IsSha256Hex(string? value) =>
+        value is { Length: 64 } && value.All(char.IsAsciiHexDigit);
 
     public static string BranchBuildPage(long runId) =>
         $"https://github.com/{Owner}/{Repo}/actions/runs/{runId}";
@@ -60,6 +72,7 @@ public static class UpdateUrls
         "api.github.com",
         "objects.githubusercontent.com",
         "release-assets.githubusercontent.com",
+        "rwc-downloads.kiera.pet",
         "nightly.link",
     ];
 

@@ -1,6 +1,7 @@
 using System.IO;
 using System.IO.Compression;
 using System.Net.Http;
+using System.Security.Cryptography;
 using RainWorldCompanion.Core.Updates;
 
 namespace RainWorldCompanion.Services;
@@ -119,9 +120,24 @@ public sealed class InstallerDownloader : IInstallerDownloader, IDisposable
         var archive = Path.Combine(UpdatesFolder.Location, $"branch-{runId}.zip");
         var destination = Path.Combine(UpdatesFolder.Location, $"branch-{runId}-setup.exe");
 
+        var fallbackUrl = UpdateUrls.BranchBuildFallbackZip(runId);
+
         try
         {
-            await StreamToFileAsync(zipUrl, archive, expectedBytes: 0, progress, cancellationToken);
+            try
+            {
+                await StreamToFileAsync(
+                    zipUrl, archive, expectedBytes: 0, progress, cancellationToken, checkDigest: true);
+            }
+            catch (UpdateCheckException)
+                when (!string.Equals(zipUrl, fallbackUrl, StringComparison.OrdinalIgnoreCase))
+            {
+                Delete(archive);
+                progress?.Report(0.0);
+                await StreamToFileAsync(
+                    fallbackUrl, archive, expectedBytes: 0, progress, cancellationToken);
+            }
+
             ExtractInstaller(archive, destination);
         }
         catch
@@ -212,12 +228,17 @@ public sealed class InstallerDownloader : IInstallerDownloader, IDisposable
     /// A positive value is checked against the bytes written and a short file is a failure. Zero
     /// leaves the response header to drive the bar and nothing to check.
     /// </param>
+    /// <param name="checkDigest">
+    /// Compares the file with the SHA-256 the response states for it. A response that states none
+    /// is accepted as it is.
+    /// </param>
     private async Task StreamToFileAsync(
         string downloadUrl,
         string destination,
         long expectedBytes,
         IProgress<double>? progress,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool checkDigest = false)
     {
         HttpResponseMessage response;
         try
@@ -249,6 +270,19 @@ public sealed class InstallerDownloader : IInstallerDownloader, IDisposable
                 ? expectedBytes
                 : response.Content.Headers.ContentLength ?? 0;
 
+            string? expectedDigest = null;
+            if (checkDigest
+                && response.Headers.TryGetValues(UpdateUrls.BranchBuildDigestHeader, out var stated)
+                && stated.FirstOrDefault() is { } digest
+                && UpdateUrls.IsSha256Hex(digest))
+            {
+                expectedDigest = digest;
+            }
+
+            using var hash = expectedDigest is null
+                ? null
+                : IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+
             await using var source = await response.Content.ReadAsStreamAsync(cancellationToken);
             await using var file = new FileStream(
                 destination, FileMode.Create, FileAccess.Write, FileShare.None, 64 * 1024, useAsync: true);
@@ -276,6 +310,7 @@ public sealed class InstallerDownloader : IInstallerDownloader, IDisposable
                 }
 
                 await file.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+                hash?.AppendData(buffer, 0, read);
                 written += read;
 
                 var fraction = total > 0 ? Math.Min(1.0, (double)written / total) : 0.0;
@@ -302,6 +337,13 @@ public sealed class InstallerDownloader : IInstallerDownloader, IDisposable
                     $"The download stopped early. It got {written:N0} bytes of the "
                     + $"{expectedBytes:N0} the release said it would send, so the incomplete file "
                     + "was deleted. Please try again.");
+            }
+
+            if (hash is not null && !string.Equals(
+                    Convert.ToHexString(hash.GetHashAndReset()), expectedDigest, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new UpdateCheckException(
+                    "The download does not match the checksum GitHub published for it, so it was deleted.");
             }
         }
     }
