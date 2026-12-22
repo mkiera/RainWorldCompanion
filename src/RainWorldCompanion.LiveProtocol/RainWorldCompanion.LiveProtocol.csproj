@@ -2,6 +2,9 @@
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>
   </PropertyGroup>
+  <ItemGroup Condition="Exists('$(MSBuildThisFileDirectory)../../build/PatchPack/public-key.json')">
+    <EmbeddedResource Include="../../build/PatchPack/public-key.json" LogicalName="PatchPack.public.json" />
+  </ItemGroup>
   <Target Name="GenerateCompanionModVersion" BeforeTargets="CoreCompile">
     <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(CompanionModVersion)', '^\d+\.\d+\.\d+(\.\d+)?$'))" Text="CompanionModVersion must be a numeric version." />
     <WriteLinesToFile File="$(IntermediateOutputPath)CompanionModVersion.g.cs" Lines="namespace RainWorldCompanion.LiveProtocol { public static partial class ProtocolInfo { public const string ModVersion = &quot;$(CompanionModVersion)&quot;%3B } }" Overwrite="true" WriteOnlyWhenDifferent="true" />

@@ -13,6 +13,18 @@ worded as things ended up. The pre-release sections stay for their tags.
 
 ## Unreleased
 
+- Companion downloads fixes for each enabled mod from RainWorldPatches separately from app and Game Hook updates, leaving your mod files untouched. In Mods, click a mod to choose its patches. Stable patches start on and beta patches start off.
+- If you go back to a Companion version without mod patches, Game Hook removes the downloaded patches the next time Rain World starts. Your patch choices are kept.
+- Multiplayer patches show “Waiting for players” until compatible players are in the lobby.
+- Exported game logs now show each patch’s ID, pack version, revision and state at startup and whenever its state changes.
+- The Rain World title screen shows the Game Hook version and the number of loaded patches in the bottom left corner.
+- Rain Meadow guests with the patch keep their carried item after sleeping or restarting the next cycle. If only the host has the patch, the game removes the extra shelter copy once it confirms the guest kept the original.
+- Rain Meadow 1.17.2 patches help guests rejoin after leaving a gate, keep Story ending progress and prevent duplicate spear hits and popcorn plants. They also stop the game getting stuck if you disconnect in the Story or Menagerie lobby menu.
+- In Rain Meadow, each player can take one Rarefaction Cell even after another player shuts down the core. The patches also keep cells in the shelter overnight and stop carried items from appearing twice when players enter a room.
+- Autosync now reports a timeout even when a late reply arrives just as Companion stops waiting.
+- Alpha builds now download from Companion's own download host, and from the previous one when
+  that fails, so an outage at one of them no longer blocks installing a branch build.
+
 ## 1.5.2 - 2026-12-20
 
 - Companion can now recover campaigns that Rain World shows as empty after an interrupted save.

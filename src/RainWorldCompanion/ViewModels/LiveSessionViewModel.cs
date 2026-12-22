@@ -16,6 +16,7 @@ public sealed partial class LiveSessionViewModel : ObservableObject
     private readonly Func<string, string, string, string, Task<LiveCommandResult>>? _teleport;
     private readonly Func<bool, Task<LiveCommandResult>>? _setHostControl;
     private LiveSnapshot? _snapshot;
+    [ObservableProperty] private ModPatchReport? modPatches;
     private readonly Func<string, string, string, Task<LiveCommandResult>>? _teleportAll;
     private readonly Func<string, string, Task<LiveCommandResult>>? _recover;
     private readonly Func<Task>? _stopLogStreaming;
@@ -302,6 +303,7 @@ public sealed partial class LiveSessionViewModel : ObservableObject
         };
         bool current = status == LiveConnectionStatus.Connected && snapshot is not null;
         _snapshot = current ? snapshot : null;
+        ModPatches = _snapshot?.ModPatches;
         HostActionText = _snapshot?.HostActionText ?? "";
         CanSetHostControl = current && snapshot!.CommandVersion == 1 && _setHostControl != null;
         AllowHostControl = current && snapshot!.AllowHostControl;

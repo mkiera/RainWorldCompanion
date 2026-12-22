@@ -260,6 +260,10 @@ public sealed partial class ModSyncViewModel : ObservableObject
 
     public bool CanLaunch => AppliedSomething && OfferLaunch;
 
+    public IAsyncRelayCommand? LaunchCommand { get; init; }
+
+    public event Action? ModsApplied;
+
     // False when a restore or a load is waiting behind this window. Starting the game there would
     // play the save that is about to be replaced.
     public bool OfferLaunch { get; init; } = true;
@@ -294,6 +298,7 @@ public sealed partial class ModSyncViewModel : ObservableObject
                                 row.Id.Contains(search, StringComparison.OrdinalIgnoreCase);
         }
 
+        CloseHiddenPatches();
         OnPropertyChanged(nameof(HasMissing));
         OnPropertyChanged(nameof(MissingHeader));
         OnPropertyChanged(nameof(ModsHeader));
@@ -601,6 +606,11 @@ public sealed partial class ModSyncViewModel : ObservableObject
         HeadlineText = BuildHeadline();
         LoadCatalog(_service.ReadCatalog());
         RaiseListStates();
+
+        if (_patches is { } patches)
+        {
+            patches.Refresh();
+        }
     }
 
     private bool CanRefresh() => !IsBusy;
@@ -678,6 +688,7 @@ public sealed partial class ModSyncViewModel : ObservableObject
         if (result.Applied)
         {
             AppliedSomething = true;
+            ModsApplied?.Invoke();
         }
     }
 

@@ -60,6 +60,8 @@ public sealed class AppSettings
 
     public bool TelemetryEnabled { get; set; } = true;
 
+    public string PatchCountSeed { get; set; } = "";
+
     /// <summary>
     /// Blank on a first run, and blank deliberately does not mean "show them": the first launch
     /// records what it is running and says nothing.
@@ -103,6 +105,7 @@ public sealed class AppSettings
         LastUpdateCheckUtc = LastUpdateCheckUtc,
         InstallId = InstallId,
         TelemetryEnabled = TelemetryEnabled,
+        PatchCountSeed = PatchCountSeed,
         LastSeenChangelogVersion = LastSeenChangelogVersion,
         WindowWidth = WindowWidth,
         WindowHeight = WindowHeight,

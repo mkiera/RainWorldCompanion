@@ -26,5 +26,16 @@ public sealed class TelemetryReporter : ITelemetryReporter, IDisposable
         }
     }
 
+    public async Task SendPatchAsync(byte[] payload, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var body = new ByteArrayContent(payload);
+            body.Headers.ContentType = new("application/octet-stream");
+            using var response = await _client.PostAsync(TelemetryPing.Endpoint + "/patch", body, cancellationToken);
+        }
+        catch (Exception) { }
+    }
+
     public void Dispose() => _client.Dispose();
 }

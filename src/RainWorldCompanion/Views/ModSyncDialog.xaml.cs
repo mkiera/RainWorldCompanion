@@ -15,6 +15,53 @@ public partial class ModSyncDialog : Window
     {
         InitializeComponent();
         DataContext = viewModel;
+        StateChanged += (_, _) => Dispatcher.InvokeAsync(SizeForPatches, System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    private bool _expanded;
+    private double _extraWidth;
+    private double _leftShift;
+
+    private void OnPatchPaneVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e) => SizeForPatches();
+
+    private void SizeForPatches()
+    {
+        if (!IsLoaded || !IsVisible || ActualWidth == 0 || WindowState != WindowState.Normal ||
+            _expanded == PatchPane.IsVisible)
+        {
+            return;
+        }
+
+        _expanded = PatchPane.IsVisible;
+        if (_expanded)
+        {
+            Rect area = SystemParameters.WorkArea;
+            double paneWidth = PatchPane.Width + PatchPane.Margin.Left;
+            _extraWidth = Math.Clamp(area.Width - ActualWidth, 0, paneWidth);
+            _leftShift = _extraWidth / 2;
+            if (area.Contains(Left + ActualWidth / 2, Top + ActualHeight / 2))
+            {
+                _leftShift = Left - Math.Clamp(Left - _leftShift, area.Left, Math.Max(area.Left, area.Right - ActualWidth - _extraWidth));
+            }
+
+            Left -= _leftShift;
+            Width = ActualWidth + _extraWidth;
+        }
+        else
+        {
+            Width = Math.Max(MinWidth, ActualWidth - _extraWidth);
+            Left += _leftShift;
+            _extraWidth = _leftShift = 0;
+        }
+    }
+
+    private void OnTogglePatches(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is ModSyncRowViewModel row)
+        {
+            ViewModel?.TogglePatches(row);
+            PatchList.ScrollToTop();
+        }
     }
 
     private ModSyncViewModel? ViewModel => DataContext as ModSyncViewModel;
@@ -30,8 +77,6 @@ public partial class ModSyncDialog : Window
 
         Open(row.WorkshopUrl);
     }
-
-    private void OnLaunchGame(object sender, RoutedEventArgs e) => Open(ModSyncViewModel.SteamRunUrl);
 
     private void OnPreviewDragOver(object sender, DragEventArgs e)
     {

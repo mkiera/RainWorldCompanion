@@ -23,7 +23,7 @@ internal sealed class LocalSaveProtection(Func<string, string> checksum)
     internal byte[] PrepareWrite(object file, byte[] bytes)
     {
         if (_failedReads.TryGetValue(file, out _))
-            throw new IOException("Cannot overwrite a local save after a failed read.");
+            throw new IOException("Cannot overwrite a save after a failed read.");
         return Expand(bytes);
     }
 
@@ -39,7 +39,7 @@ internal sealed class LocalSaveProtection(Func<string, string> checksum)
         var keys = root.Element("Keys")?.Elements().Select(element => element.Value).ToArray();
         var values = root.Element("Values")?.Elements().ToArray();
         if (keys == null || values == null || keys.Length != values.Length)
-            throw new InvalidDataException("Invalid keys or values in a referenced local save.");
+            throw new InvalidDataException("Invalid keys or values in a referenced save.");
 
         for (int i = 0; i < keys.Length; i++)
         {
@@ -48,7 +48,7 @@ internal sealed class LocalSaveProtection(Func<string, string> checksum)
 
             string? text = Resolve(root, keys, values, i);
             if (text == null || text.Length < 32 || checksum(text.Substring(32)) != text.Substring(0, 32))
-                throw new InvalidDataException("The local save points to missing or invalid data. Restore an earlier backup.");
+                throw new InvalidDataException("The save points to missing or invalid data. Restore an earlier backup.");
 
             // Rain World reads InnerText and otherwise treats a shared string as an empty campaign list.
             reference.Remove();

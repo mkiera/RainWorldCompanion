@@ -51,6 +51,7 @@ public sealed class LiveAutostart
 
 public sealed class LiveSnapshot
 {
+    public ModPatchReport? ModPatches { get; set; }
     public bool HasExplorationData { get; set; }
     public string[] VisitedRooms { get; set; } = Array.Empty<string>();
     public int CommandVersion { get; set; }
@@ -295,6 +296,18 @@ public static class LiveJson
         if (snapshot == null) throw new ArgumentNullException(nameof(snapshot));
         string json = Serialize(snapshot);
         if (Encoding.UTF8.GetByteCount(json) <= ProtocolInfo.MaximumMessageLength) return json;
+
+        // Preserve gameplay, command replies and the active mod inventory if patch details overflow the live message.
+        if (snapshot.ModPatches is { Patches.Length: > 0 } patches)
+        {
+            snapshot.ModPatches = new ModPatchReport
+            {
+                PackRevision = patches.PackRevision,
+                Problem = "Patch details exceed the live message limit."
+            };
+            json = Serialize(snapshot);
+            if (Encoding.UTF8.GetByteCount(json) <= ProtocolInfo.MaximumMessageLength) return json;
+        }
 
         LiveModInfo[] activeMods = snapshot.ActiveMods ?? Array.Empty<LiveModInfo>();
         bool wasTruncated = snapshot.ActiveModsTruncated;

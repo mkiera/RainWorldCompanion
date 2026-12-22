@@ -193,7 +193,7 @@ public sealed class LiveConnectionServer : IDisposable
                 }
                 if (string.IsNullOrWhiteSpace(incoming.SessionId) || !ValidPlayers(incoming.Players)
                     || incoming.EnabledExpansions is null || !ValidActiveMods(incoming.ActiveMods)
-                    || !ValidMeadow(incoming.Meadow))
+                    || incoming.ModPatches?.IsValid() == false || !ValidMeadow(incoming.Meadow))
                 {
                     RecordEvent("Snapshot fields rejected.", true);
                     break;
@@ -265,6 +265,7 @@ public sealed class LiveConnectionServer : IDisposable
         try
         {
             LiveSaveSyncResult handled = await Task.Run(() => handler(request.Slot, budget.Token), budget.Token).WaitAsync(budget.Token);
+            budget.Token.ThrowIfCancellationRequested();
             result.Wrote = handled.Wrote;
             result.Message = handled.Message;
         }

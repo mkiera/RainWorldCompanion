@@ -113,7 +113,7 @@ public sealed partial class DeveloperViewModel : ObservableObject
         {
             snapshot.SessionId, snapshot.Sequence, snapshot.ProtocolVersion, snapshot.ModVersion,
             snapshot.GameVersion, snapshot.GameInstallPath, snapshot.Campaign, snapshot.Timeline,
-            snapshot.State, snapshot.EnabledExpansions, snapshot.Players
+            snapshot.State, snapshot.EnabledExpansions, snapshot.Players, snapshot.ModPatches
         }, new JsonSerializerOptions { WriteIndented = true });
     }
 

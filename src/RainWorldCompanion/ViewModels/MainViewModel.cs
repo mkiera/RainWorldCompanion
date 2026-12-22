@@ -138,6 +138,7 @@ public sealed partial class MainViewModel : ObservableObject, IBusyGuard
     private UpdateViewModel? updates;
 
     private ITelemetryReporter? _telemetry;
+    private ITelemetryReporter? EnabledReporter => _settings.TelemetryEnabled && TelemetryPing.Enabled ? _telemetry : null;
 
     public void AttachTelemetry(ITelemetryReporter telemetry) => _telemetry = telemetry;
 
@@ -301,9 +302,19 @@ public sealed partial class MainViewModel : ObservableObject, IBusyGuard
     public bool CanLaunchGame => !IsGameRunning && GameStatusText == GameClosedStatus;
 
     [RelayCommand]
-    private void LaunchGame() => WorkshopLink.Open(
-        ModSyncViewModel.SteamRunUrl,
-        problem => Report("Rain World could not be started through Steam.", new InvalidOperationException(problem)));
+    private async Task LaunchGameAsync()
+    {
+        try
+        {
+            await CheckEnabledPatchesAsync().WaitAsync(TimeSpan.FromSeconds(5), _shutdown.Token);
+        }
+        catch (TimeoutException) { }
+        catch (OperationCanceledException) when (_shutdown.IsCancellationRequested) { return; }
+
+        if (IsGameRunning || _shutdown.IsCancellationRequested) return;
+        WorkshopLink.Open(ModSyncViewModel.SteamRunUrl,
+            problem => Report("Rain World could not be started through Steam.", new InvalidOperationException(problem)));
+    }
 
     [ObservableProperty]
     private string liveHistoryStatusText = "";
@@ -630,7 +641,7 @@ public sealed partial class MainViewModel : ObservableObject, IBusyGuard
 
     private void ReportInstall()
     {
-        if (_telemetry is null || !_settings.TelemetryEnabled || !TelemetryPing.Enabled)
+        if (EnabledReporter is not { } reporter)
         {
             return;
         }
@@ -640,7 +651,7 @@ public sealed partial class MainViewModel : ObservableObject, IBusyGuard
             PersistSetting(s => s.InstallId = TelemetryPing.NewInstallId());
         }
 
-        _ = _telemetry.SendAsync(
+        _ = reporter.SendAsync(
             TelemetryPing.PingUrl(TelemetryPing.Endpoint, _settings.InstallId, _appVersion),
             _shutdown.Token);
     }
@@ -3855,10 +3866,21 @@ public sealed partial class MainViewModel : ObservableObject, IBusyGuard
             return already.DataContext as ModSyncViewModel;
         }
 
-        var view = new ModSyncViewModel(service);
+        var view = new ModSyncViewModel(service) { LaunchCommand = LaunchGameCommand };
+        view.ModsApplied += () => _ = CheckEnabledPatchesAsync();
+        _patchesView = new ModPatchesViewModel(() => _patchCache, () => _verifiedReport, PatchSelectionChangedAsync, () => IsGameRunning)
+        {
+            UpdateProblem = _patchUpdateProblem,
+        };
+        view.Patches = _patchesView;
         var window = new ModSyncDialog(view);
         _modSyncWindow = window;
-        window.Closed += (_, _) => _modSyncWindow = null;
+        window.Closed += (_, _) =>
+        {
+            _modSyncWindow = null;
+            _patchesView = null;
+            view.Patches = null;
+        };
 
         if (OwnerWindow is { } owner && !ReferenceEquals(owner, window))
         {

@@ -28,7 +28,11 @@ public sealed partial class MainViewModel
     public bool IsSavePageVisible => !IsLivePageVisible;
     public bool IsCurrentPageReady => IsGameRunning == IsLivePageVisible;
 
-    partial void OnIsGameRunningChanged(bool value) => IsLivePageVisible = value;
+    partial void OnIsGameRunningChanged(bool value)
+    {
+        IsLivePageVisible = value;
+        _patchesView?.Refresh();
+    }
     private DeveloperWindow? _developerWindow;
 
     [RelayCommand]
@@ -50,6 +54,7 @@ public sealed partial class MainViewModel
                 ["App version"] = _appVersion, ["Game running"] = IsGameRunning.ToString(),
                 ["Configured game installation"] = _settings.GameInstallPath ?? "Unset",
                 ["Update channel"] = _settings.UpdateChannel,
+                ["Mod patch update"] = _patchUpdateStatus,
                 ["Update deferred"] = _modUpdateDeferred.ToString(),
                 ["Install requested"] = (_settings.CompanionModInstallRequestedPath is not null).ToString(),
                 ["Next update check (UTC)"] = _nextModUpdate.ToString("O")
@@ -69,6 +74,7 @@ public sealed partial class MainViewModel
 
     private void StartLiveFeatures()
     {
+        _ = RefreshPatchCacheAsync();
         LogBridgeEndpoint? logEndpoint = null;
         try
         {
@@ -163,8 +169,33 @@ public sealed partial class MainViewModel
         TryRecordLiveDiagnostic(() => _logStreamingCoordinator?.ObserveLiveSnapshot(
             status == LiveConnectionStatus.Connected ? snapshot : null));
         Live.AdoptConnection(status, snapshot, IsGameRunning);
+        var current = status == LiveConnectionStatus.Connected ? snapshot?.ModPatches : null;
+        if (!SamePatchReport(_gameReport, current))
+        {
+            _gameReport = current;
+            RefreshPatchDisplay();
+            _ = RefreshPatchCacheAsync();
+        }
+        if (_verifiedReport is { } report && EnabledReporter is { } reporter && report.Patches.Any(p => p.State == "active" && p.Definition.Number > 0))
+        {
+            if (!Guid.TryParseExact(_settings.PatchCountSeed, "N", out var seed) || seed == Guid.Empty)
+            {
+                seed = Guid.NewGuid();
+                PersistSetting(s => s.PatchCountSeed = seed.ToString("N"));
+            }
+            foreach (var payload in _patchCounts.Observe(report, seed))
+                _ = reporter.SendPatchAsync(payload, _shutdown.Token);
+        }
         Live.AdoptLogStreaming(_logStreamingCoordinator?.Snapshot());
     }
+
+    private static bool SamePatchReport(ModPatchReport? previous, ModPatchReport? current) =>
+        ReferenceEquals(previous, current) || previous != null && current != null &&
+        previous.PackRevision == current.PackRevision && previous.Problem == current.Problem &&
+        previous.Patches.Length == current.Patches.Length && previous.Patches.Zip(current.Patches).All(pair =>
+            pair.First.PackRevision == pair.Second.PackRevision && pair.First.Definition.Matches(pair.Second.Definition) &&
+            pair.First.State == pair.Second.State &&
+            pair.First.Reason == pair.Second.Reason);
 
     private string LogStreamingDestinationRoot() => string.IsNullOrWhiteSpace(_settings.LogStreamingDestinationPath)
         ? Path.Combine(RainWorldCompanion.Core.System.DownloadsFolder.GetPath(), "Rain World streamed logs")
@@ -334,21 +365,24 @@ public sealed partial class MainViewModel
                 _observedModPath = path;
                 _observedModChannel = _settings.UpdateChannel;
                 _nextModUpdate = DateTimeOffset.MinValue;
+                _nextPatchCheck = DateTimeOffset.MinValue;
                 _nextModSetupAttempt = DateTimeOffset.MinValue;
                 _modUpdateDeferred = false;
                 _modRemovalDeferred = false;
             }
             var manager = new CompanionModManager(path, () => _gameDetector.IsGameRunning(out _));
-            var status = await Task.Run(() =>
+            var (status, optionsRead) = await Task.Run(() =>
             {
                 manager.Recover();
                 var options = OptionsFile.Read(savePath);
-                return manager.Inspect(options.Read && options.EnabledModIds.Contains("rwcompanion", StringComparer.OrdinalIgnoreCase),
-                    _appVersion, ProtocolInfo.Version);
+                return (manager.Inspect(options.Read && options.EnabledModIds.Contains("rwcompanion", StringComparer.OrdinalIgnoreCase),
+                    _appVersion, ProtocolInfo.Version), options);
             }, _shutdown.Token);
             if (_shutdown.IsCancellationRequested || path != _settings.GameInstallPath) return;
             Live.AdoptSetup(status.Installed, status.Ready, status.Version, status.Problem ?? "Companion Game Hook is installed and enabled.");
             AdoptLiveConnection();
+            if (optionsRead.Read && savePath == _settings.GameSavePath)
+                _ = CheckPatchPacksAsync(optionsRead.EnabledModIds);
             if (IsBusy || IsDialogOpen) return;
             var setupAction = CompanionModSetupPolicy.Decide(_settings.CompanionGameHookAutomaticSetup, status);
             if (setupAction == CompanionModSetupAction.Remove)
