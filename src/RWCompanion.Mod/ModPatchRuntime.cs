@@ -59,6 +59,12 @@ internal sealed class ModPatchRuntime(Action<string> warn, Action<string> info) 
         {
             if (_enabled == null)
             {
+                if (Unmanaged() is { } reason)
+                {
+                    _disabled.Add("*");
+                    Report = new ModPatchReport { Problem = reason };
+                    return;
+                }
                 _disabled.UnionWith(PatchPackInstallation.DisabledIds());
                 _betaOptIns = PatchPackInstallation.BetaOptIns();
                 if (_disabled.Contains("*"))
@@ -104,6 +110,20 @@ internal sealed class ModPatchRuntime(Action<string> warn, Action<string> info) 
             warn("Mod patches unavailable: " + error.GetBaseException().Message);
             Report = new ModPatchReport { Problem = "Could not load mod patches. Check the Game Hook log." };
         }
+    }
+
+    // An older Companion can neither turn patches off nor receive a withdrawal.
+    private string? Unmanaged()
+    {
+        var folder = PatchPackInstallation.Folder;
+        if (PatchPackInstallation.CompanionManagesPatches(folder, out bool installed) != false) return null;
+        if (!installed) return "Mod patches are off because Companion is not installed. Open Companion to turn them on again.";
+        try { PatchPackInstallation.RemoveDownloads(folder); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            warn("Could not remove downloaded mod patches: " + error.Message);
+        }
+        return "Mod patches are off because the installed Companion version cannot manage them.";
     }
 
     private void OnAssemblyLoad(object? sender, AssemblyLoadEventArgs args) => Interlocked.Exchange(ref _assembliesChanged, 1);

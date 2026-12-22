@@ -237,6 +237,23 @@ public sealed class PatchPackUpdaterTests : IDisposable
         Assert.All(_feed.Requests, request => Assert.Equal(Catalog, request));
     }
 
+    [Theory]
+    [InlineData("AAAA")]
+    [InlineData("not base64!")]
+    [InlineData("")]
+    public async Task Damaged_patch_files_are_replaced_by_the_next_download(string damage)
+    {
+        Publish(4, Pack("a", 7));
+        await _updater.CheckAsync(["a"], default);
+        File.WriteAllText(_temp.Resolve("catalog.txt"), damage);
+        Assert.Equal(0, await _updater.CheckAsync(["a"], default));
+        Assert.Equal(7, Offline()["a"]!.Revision);
+        File.WriteAllText(Path.Combine(_temp.Path, "a", "packs.json"), damage);
+        Publish(5, Pack("a", 8, withdraw: true));
+        Assert.Equal(1, await _updater.CheckAsync(["a"], default));
+        Assert.True(Offline()["a"]!.Withdrawn);
+    }
+
     [Fact]
     public void Master_switch_keeps_individual_choices_and_saves_the_previous_file()
     {

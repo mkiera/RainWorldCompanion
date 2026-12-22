@@ -165,6 +165,7 @@ public sealed class PatchPackStore
         [DataMember(IsRequired = true)] public int Previous;
         [DataMember(IsRequired = true)] public bool Pinned;
         [DataMember(EmitDefaultValue = false)] public string? CancelledHash;
+        [DataMember(EmitDefaultValue = false)] public int Retried;
     }
 
     public int PendingRevision
@@ -181,7 +182,7 @@ public sealed class PatchPackStore
     public int ActiveRevision => ReadState().Active;
     public bool Pinned => ReadState().Pinned;
 
-    public bool CanStage(int revision, string sha256) => CanStage(ReadState(), revision, sha256);
+    public bool CanStage(int revision, string sha256) => CanStage(ReadStateOrReset(), revision, sha256);
 
     private static bool CanStage(State state, int revision, string sha256) => !state.Pinned &&
         (revision > state.Highest || revision == state.Highest && state.CancelledHash != null && state.CancelledHash == sha256);
@@ -192,7 +193,7 @@ public sealed class PatchPackStore
         package = (byte[])package.Clone();
         var revision = VerifyTarget(package, _loaderApi).Revision;
         using var lease = Acquire();
-        var state = ReadState();
+        var state = ReadStateOrReset();
         if (!CanStage(state, revision, PatchCatalogEntry.Hash(package))) return false;
         var obsolete = state.Pending;
         WriteAtomically(PathFor(revision), package);
@@ -225,9 +226,9 @@ public sealed class PatchPackStore
         if (!File.Exists(StatePath)) return null;
         using var lease = Acquire();
         var state = ReadState();
-        // A new game reached startup before the previous launch could confirm its trial.
-        if (state.Trial != 0) Reject(state, state.Trial);
-        foreach (var revision in new[] { state.Pending, state.Active, state.Previous })
+        // Closing the game while it loads also leaves a trial unconfirmed, so each pack gets a second launch.
+        if (state.Trial != 0 && (state.Pending != 0 || state.Retried == state.Trial)) Reject(state, state.Trial);
+        foreach (var revision in new[] { state.Pending, state.Trial, state.Active, state.Previous })
         {
             if (revision == 0) continue;
             VerifiedPatchPack pack;
@@ -244,6 +245,11 @@ public sealed class PatchPackStore
             {
                 state.Trial = revision;
                 state.Pending = 0;
+                Save(state);
+            }
+            else if (state.Trial == revision)
+            {
+                state.Retried = revision;
                 Save(state);
             }
             return pack;
@@ -351,6 +357,13 @@ public sealed class PatchPackStore
             (state.Pending != 0 && (state.Pending != state.Highest || state.Pending <= state.Active || state.Pinned)))
             throw new InvalidDataException("Invalid patch pack selection.");
         return state;
+    }
+
+    // Only a download may discard a damaged selection: the signed pack it stages replaces it.
+    private State ReadStateOrReset()
+    {
+        try { return ReadState(); }
+        catch (InvalidDataException) { return new State(); }
     }
 
     private void Save(State state, params int[] obsolete)

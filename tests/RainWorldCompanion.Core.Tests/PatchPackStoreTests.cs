@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
+using RainWorldCompanion.Core.ModPatches;
 using RainWorldCompanion.LiveProtocol;
 
 namespace RainWorldCompanion.Tests;
@@ -234,18 +235,63 @@ public sealed class PatchPackStoreTests : IDisposable
     }
 
     [Fact]
-    public void A_trial_interrupted_before_confirmation_rolls_back_on_the_next_launch()
+    public void A_trial_interrupted_twice_before_confirmation_rolls_back()
     {
         Store.Stage(Pack(1));
         Store.Confirm(Store.Load()!.Revision);
         Store.Stage(Pack(2));
         Assert.Equal(2, Store.Load()!.Revision);
         Assert.Equal(2, Store.PendingRevision);
+        Assert.Equal(2, Store.Load()!.Revision);
         Assert.Equal(1, Store.Load()!.Revision);
         Assert.False(Store.Stage(Pack(2)));
         Assert.Equal(0, Store.PendingRevision);
         Assert.True(Store.Stage(Pack(3)));
         Assert.Equal(3, Store.Load()!.Revision);
+    }
+
+    [Fact]
+    public void A_first_pack_interrupted_once_loads_and_confirms_on_the_next_launch()
+    {
+        Store.Stage(Pack(1));
+        Assert.Equal(1, Store.Load()!.Revision);
+        Assert.Equal(1, Store.Load()!.Revision);
+        Assert.Equal(1, Store.TrialRevision);
+        Store.Confirm(1);
+        Assert.Equal(1, Store.ActiveRevision);
+        Store.Stage(Pack(2));
+        Assert.Equal(2, Store.Load()!.Revision);
+        Store.Stage(Pack(3));
+        Assert.Equal(3, Store.Load()!.Revision);
+    }
+
+    [Theory]
+    [InlineData("1.0.17", false)]
+    [InlineData("1.3.9", false)]
+    [InlineData("1.4.0", true)]
+    [InlineData("1.10.0", true)]
+    public void Game_hook_recognizes_a_companion_that_cannot_manage_patches(string bundled, bool manages)
+    {
+        var app = _temp.Resolve("app");
+        Directory.CreateDirectory(Path.Combine(app, "CompanionMod"));
+        Assert.Null(PatchPackInstallation.CompanionManagesPatches(_temp.Path, out _));
+        File.WriteAllText(PatchPackInstallation.BundledHookPath(app), $$"""{"version":"{{bundled}}","protocolVersion":1}""");
+        PatchPackUpdater.RecordCompanion(_temp.Path, app);
+        Assert.Equal(manages, PatchPackInstallation.CompanionManagesPatches(_temp.Path, out bool installed));
+        Assert.True(installed);
+        Directory.Delete(app, true);
+        Assert.False(PatchPackInstallation.CompanionManagesPatches(_temp.Path, out installed));
+        Assert.False(installed);
+    }
+
+    [Fact]
+    public void Removing_downloads_keeps_the_players_patch_choices()
+    {
+        foreach (var name in new[] { "disabled.txt", "beta.txt", "catalog.txt" }) File.WriteAllText(_temp.Resolve(name), "x");
+        Directory.CreateDirectory(Path.Combine(_temp.Path, "mods", "one"));
+        PatchPackInstallation.RemoveDownloads(_temp.Path);
+        PatchPackInstallation.RemoveDownloads(_temp.Path);
+        Assert.Equal(["beta.txt", "disabled.txt"], Directory.EnumerateFileSystemEntries(_temp.Path).Select(p => Path.GetFileName(p)).Order());
     }
 
     [Fact]

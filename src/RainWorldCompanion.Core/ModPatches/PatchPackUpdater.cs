@@ -67,13 +67,33 @@ public sealed class PatchPackUpdater(HttpClient client, RSAParameters key, strin
     private void RememberCatalog(PatchCatalog catalog, byte[] bytes)
     {
         Directory.CreateDirectory(directory);
-        if (SavedCatalog(directory) is { } saved)
+        if (ReadableCatalog() is { } saved)
         {
-            if (saved.AsSpan().SequenceEqual(bytes)) return;
-            if (PatchCatalog.Verify(saved, key).Revision >= catalog.Revision)
+            if (saved.Bytes.AsSpan().SequenceEqual(bytes)) return;
+            if (saved.Revision >= catalog.Revision)
                 throw new InvalidDataException("The patch catalog revision is stale or already in use.");
         }
         DurableFile.ReplaceText(Path.Combine(directory, "catalog.txt"), Convert.ToBase64String(bytes));
+    }
+
+    private (byte[] Bytes, int Revision)? ReadableCatalog()
+    {
+        try
+        {
+            return SavedCatalog(directory) is { } saved ? (saved, PatchCatalog.Verify(saved, key).Revision) : null;
+        }
+        // Each mod's own pack history still refuses an older pack.
+        catch (InvalidDataException) { return null; }
+    }
+
+    // Game Hook reads this folder at launch to see whether the installed Companion still manages patches.
+    public static void RecordCompanion(string directory, string appFolder)
+    {
+        if (!File.Exists(PatchPackInstallation.BundledHookPath(appFolder))) return;
+        var path = Path.Combine(directory, "companion.txt");
+        if (File.Exists(path) && File.ReadAllText(path) == appFolder) return;
+        Directory.CreateDirectory(directory);
+        DurableFile.ReplaceText(path, appFolder);
     }
 
     private async Task<byte[]?> DownloadAsync(string name, int limit, CancellationToken cancellationToken)

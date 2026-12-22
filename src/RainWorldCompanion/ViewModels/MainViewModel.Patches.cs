@@ -114,6 +114,7 @@ public sealed partial class MainViewModel
                     if (enabled.Count == 0) return "No enabled mods";
                     if (PatchPackInstallation.Key() is not { } key)
                         throw new InvalidDataException("The patch verification key is missing.");
+                    PatchPackUpdater.RecordCompanion(PatchPackInstallation.Folder, AppContext.BaseDirectory);
                     var updater = new PatchPackUpdater(_modHttp, key, PatchPackInstallation.Folder, PatchPackInstallation.Open);
                     int staged = await updater.CheckAsync(enabled, token);
                     if (!updater.CatalogAvailable)

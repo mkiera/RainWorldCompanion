@@ -17,6 +17,40 @@ public static class PatchPackInstallation
         [DataMember(Name = "exponent", IsRequired = true)] public string Exponent = "";
     }
 
+    [DataContract]
+    private sealed class BundledHook
+    {
+        [DataMember(Name = "version", IsRequired = true)] public string Version = "";
+    }
+
+    // Companion bundles the Game Hook it was built with. Loader API 5 arrived in 1.4.0.
+    private static readonly Version FirstManagingHook = new(1, 4, 0);
+
+    public static string BundledHookPath(string appFolder) => Path.Combine(appFolder, "CompanionMod", "release.json");
+
+    // Null means no Companion has recorded its folder here.
+    public static bool? CompanionManagesPatches(string directory, out bool installed)
+    {
+        installed = false;
+        try
+        {
+            var release = BundledHookPath(File.ReadAllText(Path.Combine(directory, "companion.txt")).Trim());
+            if (!File.Exists(release)) return false;
+            installed = true;
+            return Version.TryParse(LiveJson.Deserialize<BundledHook>(File.ReadAllText(release)).Version, out var version)
+                && version >= FirstManagingHook;
+        }
+        catch (FileNotFoundException) { return null; }
+        catch (DirectoryNotFoundException) { return null; }
+    }
+
+    public static void RemoveDownloads(string directory)
+    {
+        var mods = Path.Combine(directory, "mods");
+        if (Directory.Exists(mods)) Directory.Delete(mods, true);
+        File.Delete(Path.Combine(directory, "catalog.txt"));
+    }
+
     public static RSAParameters? Key()
     {
         using var resource = typeof(PatchPackInstallation).Assembly.GetManifestResourceStream("PatchPack.public.json");
