@@ -13,6 +13,8 @@ worded as things ended up. The pre-release sections stay for their tags.
 
 ## Unreleased
 
+## 1.6.0-beta.1 - 2026-12-22
+
 - Companion downloads fixes for each enabled mod from RainWorldPatches separately from app and Game Hook updates, leaving your mod files untouched. In Mods, click a mod to choose its patches. Stable patches start on and beta patches start off.
 - If you go back to a Companion version without mod patches, Game Hook removes the downloaded patches the next time Rain World starts. Your patch choices are kept.
 - Multiplayer patches show “Waiting for players” until compatible players are in the lobby.
