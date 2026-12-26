@@ -1,3 +1,6 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
 using RainWorldCompanion.Core.Backups;
 using RainWorldCompanion.Core.Live;
 using RainWorldCompanion.LiveProtocol;
@@ -210,12 +213,60 @@ public sealed class SaveSyncBeforeLoadTests
 
             Assert.Equal("The connection to Companion stopped, so the save loaded as it was.", message);
             Assert.True(timer.Elapsed < TimeSpan.FromSeconds(10), timer.Elapsed.ToString());
+
+            // Later loads do not wait, and each skipped sync says why.
+            await Task.Delay(3500);
+            timer.Restart();
+            Assert.StartsWith("Companion has not answered for", transport.SyncSave(3, TimeSpan.FromSeconds(30)));
+            Assert.True(timer.Elapsed < TimeSpan.FromSeconds(1), timer.Elapsed.ToString());
         }
         finally
         {
             transport.Stop();
             server.Dispose();
             if (Directory.Exists(directory)) Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public async Task A_write_that_stalls_does_not_end_sync_before_load_for_good()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "rw-live-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var stalled = new TcpListener(IPAddress.Loopback, 0);
+        stalled.Server.ReceiveBufferSize = 4096;
+        stalled.Start();
+        File.WriteAllText(Path.Combine(directory, "endpoint.json"),
+            LiveJson.Serialize(new LiveDiscovery { Port = ((IPEndPoint)stalled.LocalEndpoint).Port, Token = "stalled" }));
+        using var server = new LiveConnectionServer(directory)
+        {
+            AutoSyncSlots = () => [3],
+            SaveSyncHandler = (_, _) => new LiveSaveSyncResult { Message = "synced" },
+        };
+        var transport = new LiveTransport(directory);
+        try
+        {
+            transport.Start();
+            using var client = await stalled.AcceptTcpClientAsync().WaitAsync(TimeSpan.FromSeconds(20));
+            // Replies sent ahead and nothing read: the game side writes until its buffer is full and a write stalls.
+            string reply = LiveJson.Serialize(new LiveCommandReply { Token = "stalled" }) + "\n";
+            await client.GetStream().WriteAsync(Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat(reply, 300))));
+            for (int i = 0; i < 100 && !stalled.Pending(); i++)
+            {
+                transport.Publish(new LiveSnapshot { SessionId = "session", CommandVersion = 1, GameInstallPath = new string('x', 200_000) });
+                await Task.Delay(200);
+            }
+
+            server.Start();
+            await PublishUntilConnected(transport, server);
+
+            Assert.Equal("synced", await Task.Run(() => transport.SyncSave(3, TimeSpan.FromSeconds(6))));
+        }
+        finally
+        {
+            transport.Stop();
+            stalled.Stop();
+            Directory.Delete(directory, true);
         }
     }
 

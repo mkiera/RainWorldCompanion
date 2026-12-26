@@ -13,6 +13,8 @@ worded as things ended up. The pre-release sections stay for their tags.
 
 ## Unreleased
 
+- Live features now reconnect after a slow moment in Rain World. Before, Game Hook could lose its connection to Companion until you restarted the game, and autosync before loading a save stopped with it.
+
 ## 1.6.0-beta.1 - 2026-12-22
 
 - Companion downloads fixes for each enabled mod from RainWorldPatches separately from app and Game Hook updates, leaving your mod files untouched. In Mods, click a mod to choose its patches. Stable patches start on and beta patches start off.

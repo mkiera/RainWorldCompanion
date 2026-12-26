@@ -42,7 +42,7 @@ public sealed class Plugin : BaseUnityPlugin
         _hostControl = new MeadowHostControl();
         _activeModInventory?.Dispose();
         _activeModInventory = new ActiveModInventory();
-        _transport.Start();
+        _transport.Start(message => Logger.LogWarning(message));
         _logBridge.Start();
         LocalSaveHook.Install(() => _enabledMods.Contains("rwcompanion", StringComparer.OrdinalIgnoreCase), message => Logger.LogWarning(message));
         SaveSyncHook.Install(_transport, () => _enabledMods.Contains("rwcompanion", StringComparer.OrdinalIgnoreCase), message => Logger.LogInfo(message));
