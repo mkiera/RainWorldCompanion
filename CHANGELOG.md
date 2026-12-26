@@ -13,6 +13,8 @@ worded as things ended up. The pre-release sections stay for their tags.
 
 ## Unreleased
 
+## 1.6.0-beta.2 - 2026-12-26
+
 - Live features now reconnect after a slow moment in Rain World. Before, Game Hook could lose its connection to Companion until you restarted the game, and autosync before loading a save stopped with it.
 
 ## 1.6.0-beta.1 - 2026-12-22
