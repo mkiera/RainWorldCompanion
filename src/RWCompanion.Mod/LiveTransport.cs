@@ -44,8 +44,10 @@ internal sealed class LiveTransport
         SaveSyncWait request;
         lock (_sync)
         {
-            if (_latest == null || _saveSync != null || _autoSyncSlots == null || Array.IndexOf(_autoSyncSlots, slot) < 0 || SecondsSince(_repliedAt) > 3)
+            if (_latest == null || _saveSync != null || _autoSyncSlots == null || Array.IndexOf(_autoSyncSlots, slot) < 0)
                 return null;
+            if (SecondsSince(_repliedAt) > 3)
+                return "Companion has not answered for " + (int)SecondsSince(_repliedAt) + " seconds, so the save loaded as it was.";
             request = new SaveSyncWait(new LiveSaveSyncRequest { Id = Guid.NewGuid().ToString("N"), Slot = slot });
             _saveSync = request;
         }
@@ -76,12 +78,12 @@ internal sealed class LiveTransport
         }
     }
 
-    internal void Start()
+    internal void Start(Action<string>? log = null)
     {
         if (_stop != null) return;
         _stop = new CancellationTokenSource();
         var token = _stop.Token;
-        _ = Task.Run(() => RunAsync(token));
+        _ = Task.Run(() => RunAsync(token, log));
     }
 
     internal void Stop()
@@ -91,8 +93,9 @@ internal sealed class LiveTransport
         _stop = null;
     }
 
-    private async Task RunAsync(CancellationToken stop)
+    private async Task RunAsync(CancellationToken stop, Action<string>? log)
     {
+        bool reported = false;
         while (!stop.IsCancellationRequested)
         {
             try
@@ -104,8 +107,9 @@ internal sealed class LiveTransport
                 if (await Task.WhenAny(connect, Task.Delay(2000, stop)) != connect) continue;
                 await connect;
                 using var registration = stop.Register(client.Close);
-                using var writer = new StreamWriter(client.GetStream(), new UTF8Encoding(false)) { AutoFlush = true };
-                using var reader = new StreamReader(client.GetStream(), Encoding.UTF8);
+                // Not disposed: StreamWriter.Dispose throws while a write that timed out is still running. The client closes the stream.
+                var writer = new StreamWriter(client.GetStream(), new UTF8Encoding(false)) { AutoFlush = true };
+                var reader = new StreamReader(client.GetStream(), Encoding.UTF8);
                 long lastSequence = -1;
                 while (!stop.IsCancellationRequested)
                 {
@@ -157,6 +161,16 @@ internal sealed class LiveTransport
                 }
             }
             catch (Exception exception) when (exception is IOException || exception is SocketException || exception is UnauthorizedAccessException || exception is OperationCanceledException || exception is System.Runtime.Serialization.SerializationException || exception is ArgumentException || exception is ObjectDisposedException) { }
+            catch (Exception exception)
+            {
+                if (!reported)
+                {
+                    reported = true;
+                    // A log listener that throws must not end this loop.
+                    try { log?.Invoke("Connection to Companion failed and will be retried: " + exception); }
+                    catch { }
+                }
+            }
             // A request sent on a connection that just failed is never answered, so the game stops waiting now.
             lock (_sync) if (_saveSync is { Sent: true } sent && !sent.Done.IsSet) sent.Finish("The connection to Companion stopped, so the save loaded as it was.");
             try { await Task.Delay(1000, stop); }
